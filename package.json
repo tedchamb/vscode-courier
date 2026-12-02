@@ -1,0 +1,215 @@
+{
+  "name": "courier",
+  "displayName": "Courier",
+  "description": "Print and download the documents you have open in a Codespace or other remote window, using your own computer's printers and disk.",
+  "version": "0.1.0",
+  "publisher": "tedchamb",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tedchamb/vscode-courier.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tedchamb/vscode-courier/issues"
+  },
+  "homepage": "https://github.com/tedchamb/vscode-courier#readme",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "codespaces",
+    "remote",
+    "print",
+    "printer",
+    "download",
+    "ssh",
+    "dev containers",
+    "wsl"
+  ],
+  "icon": "images/icon.png",
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "activationEvents": [],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "courier.download",
+        "title": "Download to This Computer…",
+        "category": "Courier"
+      },
+      {
+        "command": "courier.print",
+        "title": "Print…",
+        "category": "Courier"
+      },
+      {
+        "command": "courier.printSelection",
+        "title": "Print Selection…",
+        "category": "Courier"
+      },
+      {
+        "command": "courier.sendToPrinter",
+        "title": "Send to Printer…",
+        "category": "Courier"
+      },
+      {
+        "command": "courier.openLocally",
+        "title": "Open in Local App",
+        "category": "Courier"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "courier.printSelection",
+          "when": "editorHasSelection"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "courier.download",
+          "group": "courier@1"
+        },
+        {
+          "command": "courier.print",
+          "group": "courier@2"
+        },
+        {
+          "command": "courier.sendToPrinter",
+          "group": "courier@3"
+        },
+        {
+          "command": "courier.openLocally",
+          "group": "courier@4"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "courier.print",
+          "when": "!editorHasSelection",
+          "group": "9_courier@1"
+        },
+        {
+          "command": "courier.printSelection",
+          "when": "editorHasSelection",
+          "group": "9_courier@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "courier.print",
+          "when": "!explorerResourceIsFolder",
+          "group": "courier@1"
+        },
+        {
+          "command": "courier.openLocally",
+          "when": "!explorerResourceIsFolder",
+          "group": "courier@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Courier",
+      "properties": {
+        "courier.download.defaultFolder": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Folder the download dialog opens in. Leave empty to use the folder you last downloaded to (your `Downloads` folder the first time). `~` is expanded to your home folder."
+        },
+        "courier.print.lineNumbers": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Print line numbers next to code and text."
+        },
+        "courier.print.syntaxHighlighting": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Color code by language when printing."
+        },
+        "courier.print.header": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Print the file name, where it lives and the date above the document."
+        },
+        "courier.print.fontSize": {
+          "type": "number",
+          "default": 9,
+          "minimum": 5,
+          "maximum": 24,
+          "markdownDescription": "Font size for printed code and text, in points."
+        },
+        "courier.print.fontFamily": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Font for printed code and text. Leave empty to use `#editor.fontFamily#`."
+        },
+        "courier.print.markdown": {
+          "type": "string",
+          "enum": [
+            "rendered",
+            "source"
+          ],
+          "enumDescriptions": [
+            "Print Markdown documents the way the preview shows them.",
+            "Print the Markdown source like any other text file."
+          ],
+          "default": "rendered",
+          "markdownDescription": "How `Courier: Print…` prints Markdown documents."
+        },
+        "courier.print.browser": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Browser that opens the print page. Leave empty for your default browser. On macOS use the application name (for example `Google Chrome` or `Safari`); on Windows and Linux use the browser's path or command."
+        },
+        "courier.sendToPrinter.cupsOptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "cpi=12",
+            "lpi=7"
+          ],
+          "scope": "machine",
+          "markdownDescription": "Options passed to `lp -o` when `Courier: Send to Printer…` prints on macOS or Linux, for example `cpi=12` (characters per inch), `lpi=7` (lines per inch), `sides=two-sided-long-edge` or `media=A4`."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile && node esbuild.mjs --production",
+    "compile": "tsc -p ./",
+    "bundle": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "test:unit": "npm run compile && node --test \"out/test/unit/**/*.test.js\"",
+    "test:integration": "npm run compile && npm run bundle && node out/test/runTest.js",
+    "test": "npm run test:unit && npm run test:integration",
+    "package": "vsce package --no-dependencies"
+  },
+  "dependencies": {
+    "highlight.js": "^11.12.0"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.19.43",
+    "@types/vscode": "1.100.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "mocha": "^11.8.0",
+    "typescript": "^5.9.3"
+  }
+}

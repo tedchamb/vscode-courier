@@ -1,0 +1,25 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "npm",
+      "script": "compile",
+      "problemMatcher": "$tsc",
+      "group": "build",
+      "label": "npm: compile"
+    },
+    {
+      "type": "npm",
+      "script": "bundle",
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true },
+      "label": "npm: bundle"
+    },
+    {
+      "label": "npm: build all",
+      "dependsOn": ["npm: compile", "npm: bundle"],
+      "group": "build",
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
+  <rect width="128" height="128" fill="#1f2328"/>
+  <!-- a page, open at the bottom, with a folded corner -->
+  <path d="M42 62V22a6 6 0 0 1 6-6h24l16 16v30" fill="none" stroke="#58a6ff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M72 16v16h16" fill="none" stroke="#58a6ff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- coming down into a tray on this side -->
+  <path d="M65 40v50M51 77l14 14 14-14" fill="none" stroke="#e6edf3" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M28 84v14a8 8 0 0 0 8 8h58a8 8 0 0 0 8-8V84" fill="none" stroke="#58a6ff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

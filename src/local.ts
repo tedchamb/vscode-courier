@@ -1,0 +1,163 @@
+/**
+ * Things that happen on this computer rather than through VS Code: temporary
+ * files, opening files with local apps and revealing them in the file manager.
+ */
+import { spawn } from 'child_process';
+import { existsSync, promises as fs } from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+/** Print pages and copies opened in local apps go here. */
+export const TEMP_ROOT = path.join(os.tmpdir(), 'vscode-courier');
+
+/** Browsers and viewers keep reading a file for a while after it is opened, so temporary files live for a day. */
+const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/** Writes a file into its own new folder (so names never clash) and returns its path. */
+export async function writeTempFile(name: string, data: Uint8Array | string, root = TEMP_ROOT): Promise<string> {
+	await fs.mkdir(root, { recursive: true });
+	const folder = await fs.mkdtemp(path.join(root, 'job-'));
+	const file = path.join(folder, name);
+	await fs.writeFile(file, data);
+	return file;
+}
+
+/** Deletes temporary files older than a day. Returns how many jobs were removed. */
+export async function removeStaleTempFiles(root = TEMP_ROOT, now = Date.now()): Promise<number> {
+	let entries: string[];
+	try {
+		entries = await fs.readdir(root);
+	} catch {
+		return 0;
+	}
+	let removed = 0;
+	await Promise.all(
+		entries
+			.filter(entry => entry.startsWith('job-'))
+			.map(async entry => {
+				const folder = path.join(root, entry);
+				try {
+					const { mtimeMs } = await fs.stat(folder);
+					if (now - mtimeMs > STALE_AFTER_MS) {
+						await fs.rm(folder, { recursive: true, force: true });
+						removed++;
+					}
+				} catch {
+					// Already gone.
+				}
+			}),
+	);
+	return removed;
+}
+
+export function expandHome(folder: string, home = os.homedir()): string {
+	if (folder === '~') {
+		return home;
+	}
+	if (folder.startsWith('~/') || folder.startsWith('~\\')) {
+		return path.join(home, folder.slice(2));
+	}
+	return folder;
+}
+
+/** Shortens paths under the home folder to `~/...` for messages (not on Windows, where `~` means nothing). */
+export function tildify(file: string, home = os.homedir(), platform: NodeJS.Platform = process.platform): string {
+	if (platform === 'win32' || !home) {
+		return file;
+	}
+	if (file === home) {
+		return '~';
+	}
+	return file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file;
+}
+
+export function defaultDownloadFolder(): string {
+	const downloads = path.join(os.homedir(), 'Downloads');
+	return existsSync(downloads) ? downloads : os.homedir();
+}
+
+/** A command that hands a file to the operating system. */
+export interface LaunchSpec {
+	command: string;
+	args: string[];
+	/** Extra environment variables, used to pass paths to PowerShell without quoting. */
+	env?: Record<string, string>;
+	/** Start the process in the background instead of waiting for it (it may be the app itself). */
+	detached?: boolean;
+	/** The command reports failure even when it worked (Windows Explorer does). */
+	ignoreExitCode?: boolean;
+}
+
+/** Opens a file with its default app, or with `app` (an application name on macOS, a command or path elsewhere). */
+export function openSpec(file: string, app?: string, platform: NodeJS.Platform = process.platform): LaunchSpec {
+	switch (platform) {
+		case 'darwin':
+			return { command: 'open', args: app ? ['-a', app, file] : [file] };
+		case 'win32':
+			return app
+				? {
+						command: 'powershell.exe',
+						// [char]34 is a double quote: literal quotes do not survive the trip through the Windows command line.
+						args: ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:COURIER_APP -ArgumentList ([char]34 + $env:COURIER_FILE + [char]34)'],
+						env: { COURIER_APP: app, COURIER_FILE: file },
+					}
+				: {
+						command: 'powershell.exe',
+						args: ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:COURIER_FILE'],
+						env: { COURIER_FILE: file },
+					};
+		default:
+			return { command: app || 'xdg-open', args: [file], detached: true };
+	}
+}
+
+/** Shows a file in the file manager (selected, where the platform supports that). */
+export function revealSpec(file: string, platform: NodeJS.Platform = process.platform): LaunchSpec {
+	switch (platform) {
+		case 'darwin':
+			return { command: 'open', args: ['-R', file] };
+		case 'win32':
+			return { command: 'explorer.exe', args: [`/select,${file}`], ignoreExitCode: true };
+		default:
+			return { command: 'xdg-open', args: [path.dirname(file)], detached: true };
+	}
+}
+
+export function revealLabel(platform: NodeJS.Platform = process.platform): string {
+	switch (platform) {
+		case 'darwin':
+			return 'Reveal in Finder';
+		case 'win32':
+			return 'Reveal in File Explorer';
+		default:
+			return 'Open Containing Folder';
+	}
+}
+
+export function launch(spec: LaunchSpec): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const child = spawn(spec.command, spec.args, {
+			env: spec.env ? { ...process.env, ...spec.env } : process.env,
+			detached: spec.detached,
+			stdio: spec.detached ? 'ignore' : ['ignore', 'ignore', 'pipe'],
+			windowsHide: true,
+		});
+		child.once('error', reject);
+		if (spec.detached) {
+			child.once('spawn', () => {
+				child.unref();
+				resolve();
+			});
+			return;
+		}
+		let stderr = '';
+		child.stderr?.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+		child.once('close', code => {
+			if (code === 0 || spec.ignoreExitCode) {
+				resolve();
+			} else {
+				reject(new Error(stderr.trim() || `${spec.command} exited with code ${code}`));
+			}
+		});
+	});
+}
