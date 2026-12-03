@@ -55,7 +55,13 @@ describe('Courier', function () {
 	});
 
 	after(() => {
-		fs.rmSync(dir, { recursive: true, force: true });
+		// VS Code may still hold files in here open, and Windows will not delete those,
+		// so a leftover temporary folder is not a test failure.
+		try {
+			fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+		} catch (error) {
+			console.warn(`Could not remove ${dir}: ${error}`);
+		}
 	});
 
 	afterEach(closeAllEditors);
