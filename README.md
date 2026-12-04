@@ -70,13 +70,14 @@ Want a keyboard shortcut? Bind any of `courier.print`, `courier.printSelection`,
 
 ## Installing
 
-Courier is not on the Marketplace yet. Build a `.vsix` and install it into your **local** VS Code (not inside the codespace):
+Courier is not on the Marketplace yet. Install the `.vsix` from the [latest release](https://github.com/tedchamb/vscode-courier/releases/latest) into your **local** VS Code (not inside the codespace):
 
 ```bash
-npm install
-npm run package
-code --install-extension courier-0.1.0.vsix
+curl -LO https://github.com/tedchamb/vscode-courier/releases/latest/download/courier.vsix
+code --install-extension courier.vsix
 ```
+
+To build it yourself instead, run `npm install` and `npm run package`, then install the `.vsix` it makes.
 
 Then connect to a codespace as usual. In the Extensions view, Courier shows under *Local - Installed* and keeps running on your computer.
 
