@@ -8,6 +8,8 @@ When VS Code is connected to a remote machine, the files you edit live over ther
 
 Run the commands from the Command Palette under the **Courier:** prefix, or right-click an editor tab. **Print…** and **Print Selection…** are also in the editor's context menu, and **Print…** and **Open in Local App** in the Explorer's.
 
+<img src="images/screenshots/commands.png" width="634" alt="The Command Palette filtered to Courier: Download to This Computer…, Open in Local App, Print… and Send to Printer…">
+
 | Command | What it does |
 | --- | --- |
 | **Download to This Computer…** | Saves the document through your system's own save dialog (starting in `Downloads`, then wherever you saved last). Works for anything open in an editor: files outside the workspace, untitled and read-only documents, diffs, images, PDFs, notebooks. Unsaved changes are included. |
@@ -15,6 +17,23 @@ Run the commands from the Command Palette under the **Courier:** prefix, or righ
 | **Print Selection…** | The same, for the selected lines only. They keep their line numbers. |
 | **Send to Printer…** | Pick a printer from a list and print right away, no dialog. Your last printer is at the top. |
 | **Open in Local App** | Opens a copy of a PDF, image, office document or media file in its default app on this computer. |
+
+### What it looks like
+
+Pages from **Print…**, as they come out of the printer. Code keeps its colors and line numbers, Markdown is rendered, and the header says which file it is and where it lives.
+
+<p>
+  <img src="images/screenshots/print-code.png" width="49%" alt="A printed TypeScript file with syntax highlighting and line numbers, under a header with the file name, its path in a codespace and the date">
+  <img src="images/screenshots/print-markdown.png" width="49%" alt="A printed Markdown file, rendered with headings, a numbered list, a table and a code block">
+</p>
+
+**Send to Printer…** lists the printers on your computer: the one you used last, then your default, then the rest.
+
+<img src="images/screenshots/send-to-printer.png" width="634" alt="Send to Printer listing three printers, with the default one first">
+
+Once **Download to This Computer…** has saved the document through your system's save dialog, it offers to show you the file.
+
+<img src="images/screenshots/download.png" width="744" alt="A notification saying build.log was downloaded to ~/Downloads, with Reveal in Finder and Open buttons">
 
 ## How it works
 
@@ -51,13 +70,14 @@ Want a keyboard shortcut? Bind any of `courier.print`, `courier.printSelection`,
 
 ## Installing
 
-Courier is not on the Marketplace yet. Build a `.vsix` and install it into your **local** VS Code (not inside the codespace):
+Courier is not on the Marketplace yet. Install the `.vsix` from the [latest release](https://github.com/tedchamb/vscode-courier/releases/latest) into your **local** VS Code (not inside the codespace):
 
 ```bash
-npm install
-npm run package
-code --install-extension courier-0.1.0.vsix
+curl -LO https://github.com/tedchamb/vscode-courier/releases/latest/download/courier.vsix
+code --install-extension courier.vsix
 ```
+
+To build it yourself instead, run `npm install` and `npm run package`, then install the `.vsix` it makes.
 
 Then connect to a codespace as usual. In the Extensions view, Courier shows under *Local - Installed* and keeps running on your computer.
 
