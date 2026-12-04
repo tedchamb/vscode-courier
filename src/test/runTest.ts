@@ -26,7 +26,14 @@ async function main(): Promise<void> {
 			launchArgs: [`--user-data-dir=${userDataDir}`, '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes'],
 		});
 	} finally {
-		fs.rmSync(userDataDir, { recursive: true, force: true });
+		// On Windows, VS Code's processes can keep log files in here open for a moment after
+		// the tests finish, so retry while they shut down. A leftover temporary folder is not
+		// a test failure, so give up with a warning rather than failing the run.
+		try {
+			fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+		} catch (error) {
+			console.warn(`Could not remove ${userDataDir}: ${error}`);
+		}
 	}
 }
 
