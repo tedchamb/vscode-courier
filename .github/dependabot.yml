@@ -1,0 +1,39 @@
+version: 2
+updates:
+  # For an action pinned to a commit SHA with its version in a comment after
+  # it, Dependabot updates the SHA and the comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait 3 days after a release, so a bad or compromised one is caught first.
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    ignore:
+      # Must match engines.vscode in package.json, or vsce refuses to package
+      # the extension. Raise both by hand together.
+      - dependency-name: "@types/vscode"
+      # VS Code 1.100, the oldest version Courier supports, runs extensions on
+      # Node 20.
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
+    groups:
+      # Minor and patch updates to the dev tools arrive as one pull request.
+      # Major updates, and updates to highlight.js, arrive one at a time.
+      dev-dependencies:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
