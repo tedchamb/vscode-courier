@@ -1,4 +1,4 @@
-import { replaceImageSources } from './html';
+import { findImageSources, replaceImageSources } from './html';
 
 /** Encoded local images in one Markdown print page, including repeated references. */
 export const IMAGE_BUDGET = 32 * 1024 * 1024;
@@ -24,17 +24,27 @@ export async function readImage<Uri>(fs: ImageReader<Uri>, uri: Uri, mime: strin
 	return prefix + Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
 }
 
-/** Charge each occurrence, even when several tags share a single cached image. */
-export function embedImages(html: string, images: ReadonlyMap<string, string>, remaining = IMAGE_BUDGET): { body: string; omitted: boolean } {
+/** null means over budget, undefined means a non-local or unavailable image. */
+type LoadImage = (source: string, remaining: number) => Promise<string | null | undefined>;
+
+export async function embedImages(html: string, load: LoadImage, remaining = IMAGE_BUDGET): Promise<{ body: string; omitted: boolean }> {
+	const images = new Map<string, string | null | undefined>();
+	const replacements: (string | undefined)[] = [];
 	let omitted = false;
-	const body = replaceImageSources(html, source => {
-		const data = images.get(source);
-		if (data && data.length > remaining) {
-			omitted = true;
-			return undefined;
+	for (const source of findImageSources(html)) {
+		if (!images.has(source)) {
+			images.set(source, await load(source, remaining));
 		}
-		remaining -= data?.length ?? 0;
-		return data;
-	});
+		const data = images.get(source);
+		if (data === null || (data && data.length > remaining)) {
+			omitted = true;
+			replacements.push(undefined);
+		} else {
+			remaining -= data?.length ?? 0;
+			replacements.push(data);
+		}
+	}
+	let index = 0;
+	const body = replacements.length ? replaceImageSources(html, () => replacements[index++]) : html;
 	return { body, omitted };
 }

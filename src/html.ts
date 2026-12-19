@@ -260,23 +260,23 @@ function imageSource(tag: string): string | undefined {
 	return src;
 }
 
-/** The (still HTML-escaped) sources of the images in a rendered page, without duplicates. */
+/** HTML-escaped sources in document order, including repeated images. */
 export function findImageSources(html: string): string[] {
-	const sources = new Set<string>();
+	const sources: string[] = [];
 	for (const [tag] of html.matchAll(IMG_TAG)) {
 		const source = imageSource(tag);
 		if (source) {
-			sources.add(source);
+			sources.push(source);
 		}
 	}
-	return [...sources];
+	return sources;
 }
 
 /** Points images at new sources (data: URIs), keyed by what `findImageSources` returned. */
 export function replaceImageSources(html: string, replacementFor: (source: string) => string | undefined): string {
 	return html.replace(IMG_TAG, tag => {
 		const source = imageSource(tag);
-		const replacement = source === undefined ? undefined : replacementFor(source);
+		const replacement = source ? replacementFor(source) : undefined;
 		if (replacement === undefined) {
 			return tag;
 		}

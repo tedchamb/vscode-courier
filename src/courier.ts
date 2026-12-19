@@ -10,8 +10,8 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { errorMessage, UserError } from './errors';
 import { imageMimeType, isOpenableLocally, remoteLabel } from './files';
-import { findImageSources, renderImagePage, renderMarkdownPage, unescapeHtml, type PageOptions } from './html';
-import { embedImages, IMAGE_BUDGET, readImage } from './images';
+import { renderImagePage, renderMarkdownPage, unescapeHtml, type PageOptions } from './html';
+import { embedImages, readImage } from './images';
 import { defaultDownloadFolder, expandHome, launch, openSpec, removeStaleTempFiles, revealLabel, revealSpec, tildify, writeTempFile } from './local';
 import { listPrinters, printerLabel, sortPrinters, submitPrintJob } from './printers';
 import { renderAsync, shouldOfferSource } from './render';
@@ -259,30 +259,21 @@ export class Courier implements vscode.Disposable {
 		}
 		const body = settings.syntaxHighlighting && html.includes('<pre') ? await renderAsync({ kind: 'markdown', text: html }) : html;
 		// The page is opened from a temporary folder on this computer, where relative image paths lead nowhere.
-		const images = new Map<string, string>();
-		let remaining = IMAGE_BUDGET;
-		let omitted = false;
-		for (const source of findImageSources(body)) {
+		const result = await embedImages(body, async (source, remaining) => {
 			const uri = resolveImageUri(unescapeHtml(source), documentUri);
 			const mime = uri && imageMimeType(uri.path);
 			if (!uri || !mime) {
-				continue;
+				return undefined;
 			}
 			try {
-				const data = await readImage(vscode.workspace.fs, uri, mime, remaining);
-				if (data) {
-					images.set(source, data);
-					remaining -= data.length;
-				} else {
-					omitted = true;
-				}
+				return (await readImage(vscode.workspace.fs, uri, mime, remaining)) ?? null;
 			} catch (error) {
 				this.log.warn(`Could not include the image ${uri.toString(true)}: ${errorMessage(error)}`);
+				return undefined;
 			}
-		}
-		const result = embedImages(body, images);
-		if (omitted || result.omitted) {
-			const message = 'Some images exceed the print limits (20 MiB per image or 32 MiB of embedded images per page). Print without those images?';
+		});
+		if (result.omitted) {
+			const message = 'Some images exceed the print limits (20 MiB per image or 32 MiB of embedded images per document). Print without those images?';
 			this.log.warn(message);
 			if (open && await vscode.window.showWarningMessage(message, { modal: true }, 'Print Without Those Images') !== 'Print Without Those Images') {
 				return null;

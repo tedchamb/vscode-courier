@@ -16,11 +16,18 @@ describe('print image budgets', () => {
 		assert.equal(await readImage(fs, 'pixel.png', 'image/png', expected.length - 1), undefined);
 	});
 
-	it('charges repeated references against the output limit', () => {
+	it('charges repeated references against the output limit', async () => {
 		const data = 'data:image/png;base64,YQ==';
 		const tag = '<img src="x.png">';
-		const result = embedImages(tag.repeat(3), new Map([['x.png', data]]), 2 * data.length);
+		const result = await embedImages(tag.repeat(3), async () => data, 2 * data.length);
 		assert.equal(result.omitted, true);
 		assert.equal(result.body, `<img src="${data}">`.repeat(2) + tag);
+	});
+
+	it('keeps room for later small images when a large one no longer fits after repeats', async () => {
+		const html = ['a', 'a', 'b', 'c'].map(name => `<img src="${name}">`).join('');
+		const result = await embedImages(html, async source => source === 'b' ? 'large' : 'ok', 6);
+		assert.equal(result.omitted, true);
+		assert.equal(result.body, '<img src="ok"><img src="ok"><img src="b"><img src="ok">');
 	});
 });
