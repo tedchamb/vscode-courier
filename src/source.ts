@@ -79,12 +79,22 @@ function sourceForUri(uri: vscode.Uri, dirty = false): SourceRef {
 	return { kind: 'unopened', uri, dirty };
 }
 
-/** Keep the original tab's URI and dirty state, even if focus moved during the picker. */
+/** Refresh the original URI, not whichever tab now has focus. */
 export function afterPicker(source: SourceRef): SourceRef {
-	if (source.kind === 'text' && source.document.isClosed) {
-		throw new UserError('The document was closed. Reopen it and try again.');
+	if (source.kind === 'text') {
+		if (source.document.isClosed) {
+			throw new UserError('The document was closed. Reopen it and try again.');
+		}
+		return source;
 	}
-	return source.kind === 'unopened' ? sourceForUri(source.uri, source.dirty) : source;
+	const key = source.uri.toString();
+	for (const group of vscode.window.tabGroups.all) {
+		const tab = group.tabs.find(({ input }) => input instanceof vscode.TabInputCustom && input.uri.toString() === key);
+		if (tab) {
+			return sourceForUri(source.uri, tab.isDirty);
+		}
+	}
+	return sourceForUri(source.uri, source.dirty);
 }
 
 /** Only printing needs to distinguish text from unknown binary formats. */
@@ -122,7 +132,7 @@ export async function readSource(source: SourceRef): Promise<SourceContent> {
 		// Only VS Code knows whether a provider treats differently cased paths as
 		// the same document. Never substitute a different file on case-sensitive disks.
 		const key = source.uri.toString(true).toLowerCase();
-		const possibleAlias = path.posix.normalize(source.uri.path) !== source.uri.path
+		const possibleAlias = source.uri.path.includes('\\') || path.posix.normalize(source.uri.path) !== source.uri.path
 			|| vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.toString(true).toLowerCase() === key);
 		if (possibleAlias || vscode.workspace.fs.isWritableFileSystem(source.uri.scheme) === undefined) {
 			const opened = await openSource(source);
