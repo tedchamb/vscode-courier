@@ -259,18 +259,21 @@ export class Courier implements vscode.Disposable {
 		}
 		const body = settings.syntaxHighlighting && html.includes('<pre') ? await renderAsync({ kind: 'markdown', text: html }) : html;
 		// The page is opened from a temporary folder on this computer, where relative image paths lead nowhere.
-		const result = await embedImages(body, async (source, remaining) => {
+		const result = await embedImages(body, source => {
 			const uri = resolveImageUri(unescapeHtml(source), documentUri);
 			const mime = uri && imageMimeType(uri.path);
 			if (!uri || !mime) {
 				return undefined;
 			}
-			try {
-				return (await readImage(vscode.workspace.fs, uri, mime, remaining)) ?? null;
-			} catch (error) {
+			const unavailable = (error: unknown) => {
 				this.log.warn(`Could not include the image ${uri.toString(true)}: ${errorMessage(error)}`);
 				return undefined;
-			}
+			};
+			return {
+				key: uri.toString(), mime,
+				size: async () => vscode.workspace.fs.stat(uri).then(stat => stat.size, unavailable),
+				read: async () => vscode.workspace.fs.readFile(uri).then(bytes => bytes, unavailable),
+			};
 		});
 		if (result.omitted) {
 			const message = 'Some images exceed the print limits (20 MiB per image or 32 MiB of embedded images per document). Print without those images?';
