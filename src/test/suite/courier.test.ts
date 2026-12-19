@@ -115,6 +115,20 @@ describe('Courier', function () {
 			assert.strictEqual(fs.readFileSync(target, 'utf8'), 'unsaved saved\n');
 		});
 
+		it('lets the provider resolve case-only aliases of dirty documents', async () => {
+			const uri = file('Alias.txt', 'saved');
+			const editor = await vscode.window.showTextDocument(uri);
+			await editor.edit(edit => edit.insert(new vscode.Position(0, 0), 'dirty '));
+			const alias = vscode.Uri.file(path.join(dir, 'alias.txt'));
+			const sameFile = fs.existsSync(alias.fsPath);
+			if (!sameFile) {
+				file('alias.txt', 'separate');
+			}
+			const target = path.join(dir, 'alias-copy.txt');
+			await run('courier.download', alias, { target });
+			assert.strictEqual(fs.readFileSync(target, 'utf8'), sameFile ? 'dirty saved' : 'separate');
+		});
+
 		it('saves in the encoding of the document', async () => {
 			const latin1 = Buffer.from('caf\xe9\n', 'latin1');
 			const uri = file('latin1.txt', latin1);

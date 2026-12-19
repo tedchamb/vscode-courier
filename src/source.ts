@@ -117,12 +117,17 @@ export function sourceName(source: SourceRef): string {
  * text using the document's encoding.
  */
 export async function readSource(source: SourceRef): Promise<SourceContent> {
-	if (source.kind === 'unopened' && !source.dirty && vscode.workspace.fs.isWritableFileSystem(source.uri.scheme) === undefined) {
-		// A text content provider may have no backing file system.
-		const opened = await openSource(source);
-		if (opened.kind === 'text') {
-			// Opening the document may also have activated its file system provider.
-			return readSource(opened);
+	if (source.kind === 'unopened' && !source.dirty) {
+		// Only VS Code knows whether a provider treats differently cased paths as
+		// the same document. Never substitute a different file on case-sensitive disks.
+		const key = source.uri.toString(true).toLowerCase();
+		const possibleAlias = vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.toString(true).toLowerCase() === key);
+		if (possibleAlias || vscode.workspace.fs.isWritableFileSystem(source.uri.scheme) === undefined) {
+			const opened = await openSource(source);
+			if (opened.kind === 'text') {
+				// Opening the document may also have activated its file system provider.
+				return readSource(opened);
+			}
 		}
 	}
 	if (source.kind !== 'text') {
