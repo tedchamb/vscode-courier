@@ -3,6 +3,7 @@ import { findImageSources, replaceImageSources } from './html';
 /** Encoded local images in one Markdown print page, including repeated references. */
 export const IMAGE_BUDGET = 32 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const MAX_PARALLEL_READS = 4;
 
 interface ImageReader<Uri> {
 	stat(uri: Uri): PromiseLike<{ size: number }>;
@@ -24,27 +25,50 @@ export async function readImage<Uri>(fs: ImageReader<Uri>, uri: Uri, mime: strin
 	return prefix + Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
 }
 
-/** null means over budget, undefined means a non-local or unavailable image. */
-type LoadImage = (source: string, remaining: number) => Promise<string | null | undefined>;
+export interface ImageSource {
+	key: string;
+	/** null means over budget, undefined means unavailable. */
+	load(remaining: number): Promise<string | null | undefined>;
+}
 
-export async function embedImages(html: string, load: LoadImage, remaining = IMAGE_BUDGET): Promise<{ body: string; omitted: boolean }> {
+export async function embedImages(html: string, resolve: (source: string) => ImageSource | undefined, remaining = IMAGE_BUDGET): Promise<{ body: string; omitted: boolean }> {
+	const sources = findImageSources(html);
 	const images = new Map<string, string | null | undefined>();
 	const replacements: (string | undefined)[] = [];
 	let omitted = false;
-	for (const source of findImageSources(html)) {
-		if (!images.has(source)) {
-			images.set(source, await load(source, remaining));
+	for (let i = 0; i < sources.length; i += MAX_PARALLEL_READS) {
+		const batch = sources.slice(i, i + MAX_PARALLEL_READS).map(resolve);
+		const pending = new Map<string, ImageSource>();
+		for (const image of batch) {
+			if (image && !images.has(image.key)) {
+				pending.set(image.key, image);
+			}
 		}
-		const data = images.get(source);
-		if (data === null || (data && data.length > remaining)) {
-			omitted = true;
-			replacements.push(undefined);
-		} else {
-			remaining -= data?.length ?? 0;
-			replacements.push(data);
+		// Split the available space across concurrent reads. Reconsider larger
+		// images in document order rather than letting completion order decide.
+		const share = Math.floor(remaining / Math.max(1, pending.size));
+		await Promise.all([...pending.values()].map(async image => {
+			const data = await image.load(share);
+			if (data !== null || pending.size === 1) {
+				images.set(image.key, data);
+			}
+		}));
+		for (const image of batch) {
+			if (image && !images.has(image.key)) {
+				images.set(image.key, remaining > share ? await image.load(remaining) : null);
+			}
+			const data = image && images.get(image.key);
+			if (image && (data === null || (data && data.length > remaining))) {
+				images.set(image.key, null);
+				omitted = true;
+				replacements.push(undefined);
+			} else {
+				remaining -= data?.length ?? 0;
+				replacements.push(data ?? undefined);
+			}
 		}
 	}
 	let index = 0;
-	const body = replacements.length ? replaceImageSources(html, () => replacements[index++]) : html;
+	const body = replacements.some(Boolean) ? replaceImageSources(html, () => replacements[index++]) : html;
 	return { body, omitted };
 }
