@@ -19,22 +19,22 @@ describe('print image budgets', () => {
 	it('charges repeated references against the output limit', async () => {
 		const data = 'data:image/png;base64,YQ==';
 		const tag = '<img src="x.png">';
-		const result = await embedImages(tag.repeat(3), key => ({ key, load: async () => data }), 2 * data.length);
+		const result = await embedImages(tag.repeat(3), key => ({ key, mime: 'image/png', size: async () => 1, read: async () => Buffer.from('a') }), 2 * data.length);
 		assert.equal(result.omitted, true);
 		assert.equal(result.body, `<img src="${data}">`.repeat(2) + tag);
 	});
 
 	it('keeps room for later small images when a large one no longer fits after repeats', async () => {
 		const html = ['a', 'a', 'b', 'c'].map(name => `<img src="${name}">`).join('');
+		const reads: string[] = [];
 		const result = await embedImages(html, key => ({
-			key,
-			load: async remaining => {
-				const data = key === 'b' ? 'long' : 'ok';
-				return data.length > remaining ? null : data;
-			},
-		}), 6);
+			key, mime: 'image/png',
+			size: async () => key === 'b' ? 12 : 1,
+			read: async () => { reads.push(key); return Buffer.from(key); },
+		}), 78);
 		assert.equal(result.omitted, true);
-		assert.equal(result.body, '<img src="ok"><img src="ok"><img src="b"><img src="ok">');
+		assert.deepEqual(reads, ['a', 'c']);
+		assert.equal(result.body, '<img src="data:image/png;base64,YQ==">'.repeat(2) + '<img src="b"><img src="data:image/png;base64,Yw==">');
 	});
 
 	it('overlaps at most four reads and reuses resolved URIs across batches', async () => {
@@ -44,12 +44,14 @@ describe('print image budgets', () => {
 		const html = ['a', 'b', 'c', 'd', 'e', './a', './b', 'f'].map(name => `<img src="${name}">`).join('');
 		const result = await embedImages(html, source => ({
 			key: source.replace(/^\.\//, ''),
-			load: async () => {
+			mime: 'image/png',
+			size: async () => 1,
+			read: async () => {
 				reads++;
 				peak = Math.max(peak, ++active);
 				await new Promise(resolve => setImmediate(resolve));
 				active--;
-				return 'data:image/png;base64,YQ==';
+				return Buffer.from('a');
 			},
 		}));
 		assert.equal(peak, 4);
@@ -57,15 +59,16 @@ describe('print image budgets', () => {
 		assert.equal(result.body.match(/data:image/g)?.length, 8);
 	});
 
-	it('allows a large early image to use more than its concurrent share', async () => {
-		const result = await embedImages('<img src="a"><img src="b">', key => ({
-			key,
-			load: async remaining => {
-				const data = key === 'a' ? 'large' : 'ok';
-				return data.length > remaining ? null : data;
-			},
-		}), 6);
-		assert.equal(result.body, '<img src="large"><img src="b">');
-		assert.ok(result.omitted);
+	it('reserves a large early image before starting later reads, even with unknown sizes', async () => {
+		for (const size of [0, 90]) {
+			const reads: string[] = [];
+			const result = await embedImages('<img src="a"><img src="b"><img src="c"><img src="d">', key => ({
+				key, mime: 'image/png',
+				size: async () => key === 'a' ? size : 1,
+				read: async () => { reads.push(key); return Buffer.alloc(90); },
+			}), 150);
+			assert.deepEqual(reads, ['a']);
+			assert.ok(result.omitted);
+		}
 	});
 });

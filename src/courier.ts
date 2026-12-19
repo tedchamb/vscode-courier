@@ -265,16 +265,14 @@ export class Courier implements vscode.Disposable {
 			if (!uri || !mime) {
 				return undefined;
 			}
+			const unavailable = (error: unknown) => {
+				this.log.warn(`Could not include the image ${uri.toString(true)}: ${errorMessage(error)}`);
+				return undefined;
+			};
 			return {
-				key: uri.toString(),
-				load: async remaining => {
-					try {
-						return (await readImage(vscode.workspace.fs, uri, mime, remaining)) ?? null;
-					} catch (error) {
-						this.log.warn(`Could not include the image ${uri.toString(true)}: ${errorMessage(error)}`);
-						return undefined;
-					}
-				},
+				key: uri.toString(), mime,
+				size: async () => vscode.workspace.fs.stat(uri).then(stat => stat.size, unavailable),
+				read: async () => vscode.workspace.fs.readFile(uri).then(bytes => bytes, unavailable),
 			};
 		});
 		if (result.omitted) {

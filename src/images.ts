@@ -10,25 +10,30 @@ interface ImageReader<Uri> {
 	readFile(uri: Uri): PromiseLike<Uint8Array>;
 }
 
+function encodedSize(mime: string, bytes: number): number {
+	return bytes > MAX_IMAGE_BYTES ? Infinity : `data:${mime};base64,`.length + Math.ceil(bytes / 3) * 4;
+}
+
+function encode(mime: string, bytes: Uint8Array, remaining: number): string | undefined {
+	if (encodedSize(mime, bytes.byteLength) > remaining) {
+		return undefined;
+	}
+	return `data:${mime};base64,` + Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+}
+
 /** Undefined means the image would exceed a limit, not that the provider failed. */
 export async function readImage<Uri>(fs: ImageReader<Uri>, uri: Uri, mime: string, remaining = IMAGE_BUDGET): Promise<string | undefined> {
-	const prefix = `data:${mime};base64,`;
-	const limit = Math.min(MAX_IMAGE_BYTES, Math.floor((remaining - prefix.length) / 4) * 3);
-	if (limit < 0 || (await fs.stat(uri)).size > limit) {
+	if (encodedSize(mime, (await fs.stat(uri)).size) > remaining) {
 		return undefined;
 	}
-	const bytes = await fs.readFile(uri);
-	// The provider may not know the size, or the file may have changed since stat.
-	if (bytes.byteLength > limit) {
-		return undefined;
-	}
-	return prefix + Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+	return encode(mime, await fs.readFile(uri), remaining);
 }
 
 export interface ImageSource {
 	key: string;
-	/** null means over budget, undefined means unavailable. */
-	load(remaining: number): Promise<string | null | undefined>;
+	mime: string;
+	size(): Promise<number | undefined>;
+	read(): Promise<Uint8Array | undefined>;
 }
 
 export async function embedImages(html: string, resolve: (source: string) => ImageSource | undefined, remaining = IMAGE_BUDGET): Promise<{ body: string; omitted: boolean }> {
@@ -44,18 +49,53 @@ export async function embedImages(html: string, resolve: (source: string) => Ima
 				pending.set(image.key, image);
 			}
 		}
-		// Split the available space across concurrent reads. Reconsider larger
-		// images in document order rather than letting completion order decide.
-		const share = Math.floor(remaining / Math.max(1, pending.size));
+		const sizes = new Map<string, number>();
 		await Promise.all([...pending.values()].map(async image => {
-			const data = await image.load(share);
-			if (data !== null || pending.size === 1) {
-				images.set(image.key, data);
+			const size = await image.size();
+			if (size === undefined) {
+				images.set(image.key, undefined);
+			} else {
+				sizes.set(image.key, size);
+			}
+		}));
+		// Reserve in document order, including repeats. Stop prefetching at an
+		// unknown size; it may need the entire remaining budget.
+		let available = remaining;
+		const reads = new Set<string>();
+		for (const image of batch) {
+			if (!image) {
+				continue;
+			}
+			const size = sizes.get(image.key);
+			if (size !== undefined && size <= 0) {
+				break;
+			}
+			const cost = size === undefined ? images.get(image.key)?.length : encodedSize(image.mime, size);
+			if (cost && cost <= available) {
+				available -= cost;
+				if (size !== undefined) {
+					reads.add(image.key);
+				}
+			}
+		}
+		const loaded = new Map<string, Uint8Array>();
+		await Promise.all([...reads].map(async key => {
+			const bytes = await pending.get(key)!.read();
+			if (bytes) {
+				loaded.set(key, bytes);
+			} else {
+				images.set(key, undefined);
 			}
 		}));
 		for (const image of batch) {
 			if (image && !images.has(image.key)) {
-				images.set(image.key, remaining > share ? await image.load(remaining) : null);
+				const size = sizes.get(image.key) ?? 0;
+				if (encodedSize(image.mime, Math.max(0, size)) > remaining) {
+					images.set(image.key, null);
+				} else {
+					const bytes = loaded.get(image.key) ?? await image.read();
+					images.set(image.key, bytes ? encode(image.mime, bytes, remaining) ?? null : undefined);
+				}
 			}
 			const data = image && images.get(image.key);
 			if (image && (data === null || (data && data.length > remaining))) {
