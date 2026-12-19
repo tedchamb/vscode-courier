@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { afterPicker, readSource } from '../../source';
 
 const EXTENSION_ID = 'tedchamb.courier';
 // A 1×1 transparent PNG.
@@ -74,6 +75,13 @@ describe('Courier', function () {
 	});
 
 	describe('Download to This Computer', () => {
+		it('reports excluded changes for a dirty custom editor after the picker', async () => {
+			const uri = file('custom.dat', 'saved');
+			const content = await readSource(afterPicker({ kind: 'unopened', uri, dirty: true }));
+			assert.strictEqual(content.unsavedChanges, 'excluded');
+			assert.strictEqual(Buffer.from(content.bytes).toString(), 'saved');
+		});
+
 		it('saves an untitled document', async () => {
 			const document = await vscode.workspace.openTextDocument({ language: 'python', content: 'print("héllo wörld")\n' });
 			await vscode.window.showTextDocument(document);
@@ -107,6 +115,20 @@ describe('Courier', function () {
 			assert.strictEqual(fs.readFileSync(target, 'utf8'), 'unsaved saved\n');
 		});
 
+		it('lets the provider resolve case-only aliases of dirty documents', async () => {
+			const uri = file('Alias.txt', 'saved');
+			const editor = await vscode.window.showTextDocument(uri);
+			await editor.edit(edit => edit.insert(new vscode.Position(0, 0), 'dirty '));
+			const alias = vscode.Uri.file(path.join(dir, 'alias.txt'));
+			const sameFile = fs.existsSync(alias.fsPath);
+			if (!sameFile) {
+				file('alias.txt', 'separate');
+			}
+			const target = path.join(dir, 'alias-copy.txt');
+			await run('courier.download', alias, { target });
+			assert.strictEqual(fs.readFileSync(target, 'utf8'), sameFile ? 'dirty saved' : 'separate');
+		});
+
 		it('saves in the encoding of the document', async () => {
 			const latin1 = Buffer.from('caf\xe9\n', 'latin1');
 			const uri = file('latin1.txt', latin1);
@@ -137,6 +159,25 @@ describe('Courier', function () {
 			await run('courier.download', pdf, { target });
 
 			assert.strictEqual(fs.readFileSync(target, 'utf8'), '%PDF-1.4 not really a pdf');
+		});
+
+		it('copies a closed text file without opening it as a document', async () => {
+			const bytes = Buffer.from('caf\xe9\r\n', 'latin1');
+			const uri = file('never-opened.txt', bytes);
+			const target = path.join(dir, 'copied.txt');
+			let opened = false;
+			const listener = vscode.workspace.onDidOpenTextDocument(doc => {
+				if (doc.uri.toString() === uri.toString()) {
+					opened = true;
+				}
+			});
+			try {
+				await run('courier.download', uri, { target });
+				assert.deepStrictEqual(fs.readFileSync(target), bytes);
+				assert.equal(opened, false);
+			} finally {
+				listener.dispose();
+			}
 		});
 	});
 

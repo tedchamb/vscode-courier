@@ -15,7 +15,7 @@ import { embedImages, readImage } from './images';
 import { defaultDownloadFolder, expandHome, launch, openSpec, removeStaleTempFiles, revealLabel, revealSpec, tildify, writeTempFile } from './local';
 import { listPrinters, printerLabel, sortPrinters, submitPrintJob } from './printers';
 import { renderAsync, shouldOfferSource } from './render';
-import { readSource, resolveSource, sourceName, type Source, type SourceContent, type TextSource } from './source';
+import { afterPicker, openSource, readSource, resolveSource, sourceName, type Source, type SourceContent, type SourceRef, type TextSource } from './source';
 import { expandTabs, normalizeNewlines, numberLines, selectedLines } from './text';
 
 const LAST_FOLDER_KEY = 'lastDownloadFolder';
@@ -83,13 +83,13 @@ export class Courier implements vscode.Disposable {
 		});
 	}
 
-	private async requireSource(arg: unknown): Promise<Source> {
+	private requireSource(arg: unknown): SourceRef {
 		if (vscode.env.remoteName && this.context.extension.extensionKind === vscode.ExtensionKind.Workspace) {
 			throw new UserError(
 				"Courier is running on the remote machine, where it can't reach this computer's printers or files. Install it locally and make sure `remote.extensionKind` doesn't move tedchamb.courier to the remote.",
 			);
 		}
-		const source = await resolveSource(arg);
+		const source = resolveSource(arg);
 		if (!source) {
 			throw new UserError('There is no document to work with. Open a file (or click into its editor) and try again.');
 		}
@@ -99,9 +99,8 @@ export class Courier implements vscode.Disposable {
 	// ---- Download ---------------------------------------------------------
 
 	private async download(arg: unknown, options: CommandOptions): Promise<vscode.Uri | undefined> {
-		const source = await this.requireSource(arg);
+		let source = this.requireSource(arg);
 		const name = sourceName(source);
-		const content = await readSource(source);
 		let target = targetUri(options.target);
 		if (!target) {
 			// A file: URI makes VS Code show this computer's own save dialog, even in a remote window.
@@ -113,7 +112,9 @@ export class Courier implements vscode.Disposable {
 			if (!target) {
 				return undefined;
 			}
+			source = afterPicker(source);
 		}
+		const content = await readSource(source);
 		await vscode.workspace.fs.writeFile(target, content.bytes);
 		this.log.info(`Downloaded ${source.uri.toString(true)} to ${target.toString(true)} (${content.bytes.byteLength} bytes, unsaved changes: ${content.unsavedChanges}).`);
 		if (target.scheme === 'file') {
@@ -157,7 +158,7 @@ export class Courier implements vscode.Disposable {
 	// ---- Print (through the browser's print dialog) ----------------------
 
 	private async print(arg: unknown, options: CommandOptions, selectionOnly: boolean): Promise<string | undefined> {
-		const source = await this.requireSource(arg);
+		const source = await openSource(this.requireSource(arg));
 		const name = sourceName(source);
 		const open = options.open !== false;
 		if (source.kind === 'binary') {
@@ -313,9 +314,11 @@ export class Courier implements vscode.Disposable {
 	// ---- Send to printer (no dialog) -------------------------------------
 
 	private async sendToPrinter(arg: unknown): Promise<void> {
-		const source = await this.requireSource(arg);
+		const source = this.requireSource(arg);
 		const name = sourceName(source);
-		const job = await this.printerJob(source, name);
+		if (source.kind === 'binary') {
+			this.validatePrinterFile(name);
+		}
 		const printers = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Courier: looking for printers' }, () => listPrinters());
 		if (printers.length === 0) {
 			throw new UserError('There are no printers set up on this computer. Add one in your system settings, or use "Courier: Print…" to save a PDF instead.');
@@ -333,6 +336,7 @@ export class Courier implements vscode.Disposable {
 		if (!picked) {
 			return;
 		}
+		const job = await this.printerJob(await openSource(afterPicker(source)), name);
 		const file = await writeTempFile(job.fileName, job.data);
 		try {
 			const jobId = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Sending ${name} to ${picked.label}…` }, () =>
@@ -354,13 +358,17 @@ export class Courier implements vscode.Disposable {
 			}
 			return { fileName: `${name}.txt`, data: text };
 		}
+		this.validatePrinterFile(name);
+		return { fileName: name, data: (await readSource(source)).bytes };
+	}
+
+	private validatePrinterFile(name: string): void {
 		if (process.platform === 'win32') {
 			throw new UserError(`On Windows, Send to Printer only prints text. Use "Courier: Print…" for ${name}.`);
 		}
 		if (!CUPS_PRINTABLE.has(path.extname(name).toLowerCase())) {
 			throw new UserError(`Printers can't take ${name} directly. Use "Courier: Print…" instead.`);
 		}
-		return { fileName: name, data: (await readSource(source)).bytes };
 	}
 
 	private cupsOptions(): string[] {
@@ -371,11 +379,11 @@ export class Courier implements vscode.Disposable {
 	// ---- Open in a local app ---------------------------------------------
 
 	private async openLocally(arg: unknown, options: CommandOptions): Promise<string | undefined> {
-		const source = await this.requireSource(arg);
+		const source = this.requireSource(arg);
 		return this.copyForLocalApp(source, sourceName(source), options.open !== false);
 	}
 
-	private async copyForLocalApp(source: Source, name: string, open: boolean): Promise<string> {
+	private async copyForLocalApp(source: SourceRef, name: string, open: boolean): Promise<string> {
 		if (!isOpenableLocally(name)) {
 			throw new UserError(
 				`For safety, Courier only opens documents, images and media in local apps, and ${name} isn't one of those. Use "Courier: Download to This Computer…" instead.`,
