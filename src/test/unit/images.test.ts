@@ -71,4 +71,27 @@ describe('print image budgets', () => {
 			assert.ok(result.omitted);
 		}
 	});
+
+	it('does not prefetch past an image that may fit after a failed read', async () => {
+		const reads: string[] = [];
+		const result = await embedImages('<img src="a"><img src="b"><img src="c">', key => ({
+			key, mime: 'image/png',
+			size: async () => key === 'a' ? 15 : key === 'b' ? 90 : 60,
+			read: async () => {
+				reads.push(key);
+				return key === 'a' ? undefined : Buffer.alloc(90);
+			},
+		}), 150);
+		assert.deepEqual(reads, ['a', 'b']);
+		assert.ok(result.omitted);
+	});
+
+	it('does not request metadata when the budget is exhausted', async () => {
+		const result = await embedImages('<img src="x">', key => ({
+			key, mime: 'image/png',
+			size: async () => assert.fail('unexpected stat'),
+			read: async () => assert.fail('unexpected read'),
+		}), 0);
+		assert.ok(result.omitted);
+	});
 });

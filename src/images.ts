@@ -46,7 +46,11 @@ export async function embedImages(html: string, resolve: (source: string) => Ima
 		const pending = new Map<string, ImageSource>();
 		for (const image of batch) {
 			if (image && !images.has(image.key)) {
-				pending.set(image.key, image);
+				if (encodedSize(image.mime, 0) > remaining) {
+					images.set(image.key, null);
+				} else {
+					pending.set(image.key, image);
+				}
 			}
 		}
 		const sizes = new Map<string, number>();
@@ -58,8 +62,8 @@ export async function embedImages(html: string, resolve: (source: string) => Ima
 				sizes.set(image.key, size);
 			}
 		}));
-		// Reserve in document order, including repeats. Stop prefetching at an
-		// unknown size; it may need the entire remaining budget.
+		// Reserve a prefix in document order. Don't prefetch past a skipped
+		// image: it could still fit if an earlier read fails.
 		let available = remaining;
 		const reads = new Set<string>();
 		for (const image of batch) {
@@ -71,7 +75,10 @@ export async function embedImages(html: string, resolve: (source: string) => Ima
 				break;
 			}
 			const cost = size === undefined ? images.get(image.key)?.length : encodedSize(image.mime, size);
-			if (cost && cost <= available) {
+			if (cost && cost > available) {
+				break;
+			}
+			if (cost) {
 				available -= cost;
 				if (size !== undefined) {
 					reads.add(image.key);
@@ -96,6 +103,7 @@ export async function embedImages(html: string, resolve: (source: string) => Ima
 					const bytes = loaded.get(image.key) ?? await image.read();
 					images.set(image.key, bytes ? encode(image.mime, bytes, remaining) ?? null : undefined);
 				}
+				loaded.delete(image.key);
 			}
 			const data = image && images.get(image.key);
 			if (image && (data === null || (data && data.length > remaining))) {
