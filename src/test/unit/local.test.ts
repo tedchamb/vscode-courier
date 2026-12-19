@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { UserError } from '../../errors';
 import { expandHome, launch, openSpec, removeStaleTempFiles, revealLabel, revealSpec, tildify, writeTempFile } from '../../local';
 
 describe('launch', () => {
@@ -18,6 +20,15 @@ describe('launch', () => {
 	it('stops waiting on a stalled helper', async () => {
 		const args = ['-e', 'setTimeout(() => {}, 10000)'];
 		await assert.rejects(launch({ command: process.execPath, args }, 100), /did not respond in time/);
+	});
+
+	it('preserves the timeout warning if termination fails synchronously', async t => {
+		t.mock.method(ChildProcess.prototype, 'kill', function (this: ChildProcess) {
+			this.emit('error', new Error('denied'));
+			return false;
+		});
+		const args = ['-e', 'setTimeout(() => {}, 200)'];
+		await assert.rejects(launch({ command: process.execPath, args }, 20), UserError);
 	});
 
 	it('still resolves detached apps on spawn', async () => {

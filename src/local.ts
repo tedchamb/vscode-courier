@@ -187,13 +187,14 @@ export function launch(spec: LaunchSpec, timeoutMs = 30_000): Promise<void> {
 			truncated ||= chunk.length > room;
 		});
 		const timer = setTimeout(() => {
+			// A failed kill can emit an error synchronously. Don't let that trigger a second launch.
+			reject(new UserError(`${spec.command} did not respond in time. Check whether the file was opened or revealed before trying again.`));
 			// Explorer can become the desktop shell. Stop waiting, but never terminate it.
 			if (!spec.ignoreExitCode && child.exitCode === null && child.signalCode === null) {
 				child.kill();
 			}
 			child.stderr?.destroy();
 			child.unref();
-			reject(new UserError(`${spec.command} did not respond in time. Check whether the file opened before trying again.`));
 		}, timeoutMs);
 		child.once('error', error => {
 			clearTimeout(timer);
