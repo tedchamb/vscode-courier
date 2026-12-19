@@ -119,17 +119,17 @@ export class Courier implements vscode.Disposable {
 		this.log.info(`Downloaded ${source.uri.toString(true)} to ${target.toString(true)} (${content.bytes.byteLength} bytes, unsaved changes: ${content.unsavedChanges}).`);
 		if (target.scheme === 'file') {
 			await this.context.globalState.update(LAST_FOLDER_KEY, path.dirname(target.fsPath));
-			void this.announceDownload(target.fsPath, content);
+			void this.announceDownload(target.fsPath, content.unsavedChanges);
 		}
 		return target;
 	}
 
-	private async announceDownload(file: string, content: SourceContent): Promise<void> {
+	private async announceDownload(file: string, unsavedChanges: SourceContent['unsavedChanges']): Promise<void> {
 		const name = path.basename(file);
 		const note =
-			content.unsavedChanges === 'included'
+			unsavedChanges === 'included'
 				? ', including unsaved changes'
-				: content.unsavedChanges === 'excluded'
+				: unsavedChanges === 'excluded'
 					? ' (the saved version: unsaved changes are not included)'
 					: '';
 		const reveal = revealLabel();
