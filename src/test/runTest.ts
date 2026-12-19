@@ -4,7 +4,7 @@ import * as path from 'path';
 import { runTests } from '@vscode/test-electron';
 
 async function main(): Promise<void> {
-	const extensionDevelopmentPath = path.resolve(__dirname, '../..');
+	const extensionDevelopmentPath = process.env.COURIER_TEST_EXTENSION_PATH || path.resolve(__dirname, '../..');
 	const extensionTestsPath = path.resolve(__dirname, 'suite', 'index');
 	// VS Code creates a Unix socket inside its user data directory, and macOS
 	// limits socket paths to ~104 bytes, so keep that directory short instead of

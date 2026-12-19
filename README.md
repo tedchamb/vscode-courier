@@ -101,6 +101,8 @@ After CI passes on Linux, macOS and Windows, a push to `main` that changes the e
 
 CI assigns the next patch version in the build checkout, not by pushing another commit to `main`. It counts release-affecting first-parent commits since the previous stable tag, so failed or superseded builds can leave gaps. The release tag and VSIX carry the published version; the checked-in manifest is the development baseline. Both `courier-<version>.vsix` and `courier.vsix` are the same tested artifact.
 
+Linux CI runs the integration tests against the unpacked production VSIX. If publishing fails, check for an incomplete draft on GitHub, then re-run the failed job on the original `main` run. CI skips versions already published or superseded and refuses to reuse a tag from a different commit.
+
 ## License
 
 MIT
