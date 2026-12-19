@@ -56,18 +56,24 @@ function failure(command: string, error: unknown): Error {
 				: `Could not find the \`${command}\` command. Courier prints through CUPS; install it, or use "Courier: Print…" instead.`,
 		);
 	}
+	if (command === 'lpstat') {
+		// stdout can contain a partial listing, not a diagnostic.
+		const detail = (runError.stderr?.trim() || runError.message).slice(0, 512);
+		return new UserError(`Could not list printers. Check the local printing service or use "Courier: Print…" instead. (${detail})`);
+	}
 	const detail = (runError.stderr || runError.stdout || runError.message || '').trim();
 	return new Error(`${command} failed: ${detail}`);
 }
 
-/** Parses `lpstat -l -p` (with LC_ALL=C): every `printer NAME ...` line starts a printer, `Description:` names it. */
+/** Parses `lpstat -l -p -d` with LC_ALL=C. The default can appear after the queue listing. */
 export function parseLpstatPrinters(output: string): Printer[] {
+	const defaultName = parseLpstatDefault(output);
 	const printers: Printer[] = [];
 	let current: Printer | undefined;
 	for (const line of output.split(/\r?\n/)) {
 		const header = /^printer (\S+)/.exec(line);
 		if (header) {
-			current = { name: header[1], isDefault: false };
+			current = { name: header[1], isDefault: header[1] === defaultName };
 			printers.push(current);
 			continue;
 		}
@@ -140,22 +146,21 @@ export async function listPrinters(): Promise<Printer[]> {
 	}
 	let listing: string;
 	try {
-		listing = (await run('lpstat', ['-l', '-p'], cupsEnvironment())).stdout;
+		listing = (await run('lpstat', ['-l', '-p', '-d'], cupsEnvironment())).stdout;
 	} catch (error) {
-		if ((error as RunError).code === 'ENOENT') {
+		const { stdout = '', stderr = '', code } = error as RunError;
+		// CUPS can return nonzero for an empty list or an unset default.
+		const empty = /^(?:lpstat:\s*)?no (?:destinations added|printers(?: added)?|system default destination)\.?$/i;
+		const diagnostic = stderr.trim();
+		const expected = diagnostic
+			? diagnostic.split(/\r?\n/).every(line => !line.trim() || empty.test(line.trim()))
+			: empty.test(stdout.trim()) || (/^printer /m.test(stdout) && /^no system default destination\.?$/im.test(stdout));
+		if (typeof code !== 'number' || !expected) {
 			throw failure('lpstat', error);
 		}
-		// lpstat exits with an error when no printers are set up.
-		listing = (error as RunError).stdout ?? '';
+		listing = stdout;
 	}
-	const printers = parseLpstatPrinters(listing);
-	if (printers.length > 0) {
-		const defaultName = parseLpstatDefault(await run('lpstat', ['-d'], cupsEnvironment()).then(result => result.stdout, () => ''));
-		for (const printer of printers) {
-			printer.isDefault = printer.name === defaultName;
-		}
-	}
-	return printers;
+	return parseLpstatPrinters(listing);
 }
 
 /**
