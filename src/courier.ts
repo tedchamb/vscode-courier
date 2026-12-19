@@ -316,6 +316,9 @@ export class Courier implements vscode.Disposable {
 		try {
 			await launch(openSpec(file, browser));
 		} catch (error) {
+			if (error instanceof UserError) {
+				throw error;
+			}
 			throw new UserError(`Could not open the print page with "${browser}" (${errorMessage(error)}). Check the courier.print.browser setting.`);
 		}
 	}
@@ -425,6 +428,9 @@ export class Courier implements vscode.Disposable {
 		try {
 			await launch(openSpec(file));
 		} catch (error) {
+			if (error instanceof UserError) {
+				throw error;
+			}
 			this.log.warn(`Could not open ${file} directly (${errorMessage(error)}), so asking VS Code to open it.`);
 			if (!(await vscode.env.openExternal(vscode.Uri.file(file)))) {
 				throw new UserError(`Could not open ${path.basename(file)}. It is saved at ${file}.`);

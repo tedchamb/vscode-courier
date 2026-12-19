@@ -6,6 +6,7 @@ import { spawn } from 'child_process';
 import { existsSync, promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { UserError } from './errors';
 
 /** Print pages and copies opened in local apps go here. */
 export const TEMP_ROOT = path.join(os.tmpdir(), 'vscode-courier');
@@ -160,7 +161,9 @@ export function revealLabel(platform: NodeJS.Platform = process.platform): strin
 	}
 }
 
-export function launch(spec: LaunchSpec): Promise<void> {
+const MAX_DIAGNOSTIC_CHARS = 8192;
+
+export function launch(spec: LaunchSpec, timeoutMs = 30_000): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(spec.command, spec.args, {
 			env: spec.env ? { ...process.env, ...spec.env } : process.env,
@@ -168,8 +171,8 @@ export function launch(spec: LaunchSpec): Promise<void> {
 			stdio: spec.detached ? 'ignore' : ['ignore', 'ignore', 'pipe'],
 			windowsHide: true,
 		});
-		child.once('error', reject);
 		if (spec.detached) {
+			child.once('error', reject);
 			child.once('spawn', () => {
 				child.unref();
 				resolve();
@@ -177,12 +180,32 @@ export function launch(spec: LaunchSpec): Promise<void> {
 			return;
 		}
 		let stderr = '';
-		child.stderr?.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+		let truncated = false;
+		child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+			const room = MAX_DIAGNOSTIC_CHARS - stderr.length;
+			stderr += chunk.slice(0, room);
+			truncated ||= chunk.length > room;
+		});
+		const timer = setTimeout(() => {
+			// Explorer can become the desktop shell. Stop waiting, but never terminate it.
+			if (!spec.ignoreExitCode && child.exitCode === null && child.signalCode === null) {
+				child.kill();
+			}
+			child.stderr?.destroy();
+			child.unref();
+			reject(new UserError(`${spec.command} did not respond in time. Check whether the file opened before trying again.`));
+		}, timeoutMs);
+		child.once('error', error => {
+			clearTimeout(timer);
+			reject(error);
+		});
 		child.once('close', code => {
+			clearTimeout(timer);
 			if (code === 0 || spec.ignoreExitCode) {
 				resolve();
 			} else {
-				reject(new Error(stderr.trim() || `${spec.command} exited with code ${code}`));
+				const detail = stderr.trim() || `${spec.command} exited with code ${code}`;
+				reject(new Error(truncated ? `${detail} [output truncated]` : detail));
 			}
 		});
 	});
