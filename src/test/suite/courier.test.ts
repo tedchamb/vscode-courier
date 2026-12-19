@@ -138,6 +138,25 @@ describe('Courier', function () {
 
 			assert.strictEqual(fs.readFileSync(target, 'utf8'), '%PDF-1.4 not really a pdf');
 		});
+
+		it('copies a closed text file without opening it as a document', async () => {
+			const bytes = Buffer.from('caf\xe9\r\n', 'latin1');
+			const uri = file('never-opened.txt', bytes);
+			const target = path.join(dir, 'copied.txt');
+			let opened = false;
+			const listener = vscode.workspace.onDidOpenTextDocument(doc => {
+				if (doc.uri.toString() === uri.toString()) {
+					opened = true;
+				}
+			});
+			try {
+				await run('courier.download', uri, { target });
+				assert.deepStrictEqual(fs.readFileSync(target), bytes);
+				assert.equal(opened, false);
+			} finally {
+				listener.dispose();
+			}
+		});
 	});
 
 	describe('Print', () => {

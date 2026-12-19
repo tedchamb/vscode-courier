@@ -23,6 +23,8 @@ export interface BinarySource {
 }
 
 export type Source = TextSource | BinarySource;
+/** A closed file need not be opened as text just to copy its bytes. */
+export type SourceRef = Source | { kind: 'unopened'; uri: vscode.Uri; dirty: boolean };
 
 export interface SourceContent {
 	bytes: Uint8Array;
@@ -31,11 +33,11 @@ export interface SourceContent {
 }
 
 /** The document for a command: the file a context menu passed in, or else the active editor tab. */
-export async function resolveSource(arg: unknown): Promise<Source | undefined> {
+export function resolveSource(arg: unknown): SourceRef | undefined {
 	return arg instanceof vscode.Uri ? sourceForUri(arg) : sourceForActiveTab();
 }
 
-async function sourceForActiveTab(): Promise<Source | undefined> {
+function sourceForActiveTab(): SourceRef | undefined {
 	const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
 	const input = tab?.input;
 	// Custom editors (image previews, PDF viewers...) and notebooks have no text editor of their own.
@@ -58,7 +60,7 @@ async function sourceForActiveTab(): Promise<Source | undefined> {
 	return undefined;
 }
 
-async function sourceForUri(uri: vscode.Uri, dirty = false): Promise<Source> {
+function sourceForUri(uri: vscode.Uri, dirty = false): SourceRef {
 	const key = uri.toString();
 	const document = vscode.workspace.textDocuments.find(candidate => candidate.uri.toString() === key);
 	if (document) {
@@ -72,6 +74,15 @@ async function sourceForUri(uri: vscode.Uri, dirty = false): Promise<Source> {
 	if (imageMimeType(uri.path) || isKnownBinary(uri.path)) {
 		return { kind: 'binary', uri, dirty };
 	}
+	return { kind: 'unopened', uri, dirty };
+}
+
+/** Only printing needs to distinguish text from unknown binary formats. */
+export async function openSource(source: SourceRef): Promise<Source> {
+	if (source.kind !== 'unopened') {
+		return source;
+	}
+	const { uri, dirty } = source;
 	try {
 		const opened = await vscode.workspace.openTextDocument(uri);
 		return { kind: 'text', uri, document: opened };
@@ -82,7 +93,7 @@ async function sourceForUri(uri: vscode.Uri, dirty = false): Promise<Source> {
 }
 
 /** A file name for the document on this computer. */
-export function sourceName(source: Source): string {
+export function sourceName(source: SourceRef): string {
 	const nameless = source.uri.scheme === 'untitled' || source.uri.scheme === 'output';
 	return suggestFileName(source.uri.path, {
 		addExtension: nameless,
@@ -96,8 +107,15 @@ export function sourceName(source: Source): string {
  * documents, and those with no file behind them, are encoded from the editor
  * text using the document's encoding.
  */
-export async function readSource(source: Source): Promise<SourceContent> {
-	if (source.kind === 'binary') {
+export async function readSource(source: SourceRef): Promise<SourceContent> {
+	if (source.kind === 'unopened' && vscode.workspace.fs.isWritableFileSystem(source.uri.scheme) === undefined) {
+		// A text content provider may have no backing file system.
+		const opened = await openSource(source);
+		if (opened.kind === 'text') {
+			return encodeDocument(opened.document);
+		}
+	}
+	if (source.kind !== 'text') {
 		return { bytes: await vscode.workspace.fs.readFile(source.uri), unsavedChanges: source.dirty ? 'excluded' : 'none' };
 	}
 	const { document } = source;
@@ -108,6 +126,10 @@ export async function readSource(source: Source): Promise<SourceContent> {
 			// No file system behind this document (output channels, some virtual documents): use the editor text.
 		}
 	}
+	return encodeDocument(document);
+}
+
+async function encodeDocument(document: vscode.TextDocument): Promise<SourceContent> {
 	return {
 		bytes: await vscode.workspace.encode(document.getText(), { encoding: document.encoding }),
 		unsavedChanges: document.isDirty && !document.isUntitled ? 'included' : 'none',
