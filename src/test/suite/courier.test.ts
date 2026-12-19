@@ -141,6 +141,12 @@ describe('Courier', function () {
 	});
 
 	describe('Print', () => {
+		it('prints large files through the packaged renderer', async () => {
+			const uri = file('large.ts', 'const greeting = "hello";\n'.repeat(2000));
+			const page = fs.readFileSync(await run<string>('courier.print', uri, { open: false }), 'utf8');
+			assert.match(page, /data-n="2000"><span class="src"><span class="hljs-keyword">const<\/span>/);
+		});
+
 		it('turns code into a highlighted page with line numbers', async () => {
 			await vscode.window.showTextDocument(file('app.ts', 'const tag = "<b>";\n/* a\ncomment */\n'));
 

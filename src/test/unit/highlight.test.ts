@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { highlightCodeBlocks, highlightLanguage, highlightLines, splitHighlightedHtml } from '../../highlight';
+import { renderAsync } from '../../render';
 
 describe('splitHighlightedHtml', () => {
 	it('closes and reopens spans that cross line breaks', () => {
@@ -71,6 +72,18 @@ describe('highlightLanguage', () => {
 });
 
 describe('highlightCodeBlocks', () => {
+	it('leaves oversized fences plain', () => {
+		const block = `<pre><code class="language-js">const x = 1;${' '.repeat(1_000_000)}</code></pre>`;
+		assert.equal(highlightCodeBlocks(block), block);
+	});
+
+	it('highlights large Markdown jobs without blocking the caller', async () => {
+		const text = `<pre><code class="language-js">const x = 1;</code></pre>${' '.repeat(40_000)}`;
+		const result = renderAsync({ kind: 'markdown', text });
+		assert.equal(await Promise.race([result, new Promise(resolve => setImmediate(resolve, 'yielded'))]), 'yielded');
+		assert.equal(await result, highlightCodeBlocks(text));
+	});
+
 	it('highlights fenced code that the Markdown renderer left plain, keeping it escaped', () => {
 		const html = highlightCodeBlocks('<pre><code class="hljs language-js">const x = &quot;&lt;&quot;;\n</code></pre>');
 		assert.match(html, /^<pre><code class="hljs language-js"><span class="hljs-keyword">const<\/span>/);

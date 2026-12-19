@@ -1,17 +1,16 @@
-// Bundles the extension (and the highlight.js languages it uses) into a single
-// file, so the packaged extension does not need to ship node_modules.
+// Bundle both entry points so the packaged extension does not need node_modules.
 import * as esbuild from 'esbuild';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
 
 const context = await esbuild.context({
-	entryPoints: ['src/extension.ts'],
+	entryPoints: ['src/extension.ts', 'src/renderWorker.ts'],
 	bundle: true,
 	format: 'cjs',
 	platform: 'node',
 	target: 'node20',
-	outfile: 'dist/extension.js',
+	outdir: 'dist',
 	external: ['vscode'],
 	sourcemap: !production,
 	minify: production,
