@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+- Large print jobs now render in a worker. Printing a selection reads only those lines, and commands that do not need syntax highlighting start without loading the language grammars.
+- For large Markdown documents, Courier offers to print the source instead. Use **Print Selection…** to render a smaller section.
+- Markdown images load in parallel. Courier asks before leaving out local images that exceed 20 MiB each or 32 MiB of encoded images per document. For larger standalone images, use **Open in Local App**.
+- Cancelling the save dialog or printer picker avoids loading the file. Download notifications no longer hold on to completed transfers.
+- Printer discovery on macOS and Linux now uses one CUPS query. Local launcher helpers have a timeout and bounded error messages.
+- Courier removes temporary copies older than a day while it is running. Use **Save As** to keep changes to a local copy.
+- Updated the development toolchain to use a patched version of `minimatch`.
+
 ## 0.1.0
 
 - Initial release.
