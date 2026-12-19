@@ -273,13 +273,10 @@ export function findImageSources(html: string): string[] {
 }
 
 /** Points images at new sources (data: URIs), keyed by what `findImageSources` returned. */
-export function replaceImageSources(html: string, replacements: ReadonlyMap<string, string>): string {
-	if (replacements.size === 0) {
-		return html;
-	}
+export function replaceImageSources(html: string, replacementFor: (source: string) => string | undefined): string {
 	return html.replace(IMG_TAG, tag => {
 		const source = imageSource(tag);
-		const replacement = source === undefined ? undefined : replacements.get(source);
+		const replacement = source === undefined ? undefined : replacementFor(source);
 		if (replacement === undefined) {
 			return tag;
 		}

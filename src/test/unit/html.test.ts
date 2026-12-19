@@ -147,19 +147,17 @@ describe('findImageSources / replaceImageSources', () => {
 	});
 
 	it('points images at new sources and leaves the rest', () => {
-		const replaced = replaceImageSources(
-			html,
-			new Map([
-				['img/a b.png', 'data:image/png;base64,AA'],
-				['pic.png', 'data:image/png;base64,BB'],
-			]),
-		);
+		const images = new Map([
+			['img/a b.png', 'data:image/png;base64,AA'],
+			['pic.png', 'data:image/png;base64,BB'],
+		]);
+		const replaced = replaceImageSources(html, source => images.get(source));
 		assert.match(replaced, /<img src="data:image\/png;base64,AA" alt="x" data-src="img\/a b\.png">/);
 		assert.match(replaced, /<img alt="y" src="data:image\/png;base64,BB">/);
 		assert.match(replaced, /<img src="https:\/\/example\.com\/x\.png">/);
 	});
 
 	it('does nothing without replacements', () => {
-		assert.equal(replaceImageSources(html, new Map()), html);
+		assert.equal(replaceImageSources(html, () => undefined), html);
 	});
 });

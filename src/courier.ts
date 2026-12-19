@@ -10,7 +10,8 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { errorMessage, UserError } from './errors';
 import { imageMimeType, isOpenableLocally, remoteLabel } from './files';
-import { findImageSources, renderImagePage, renderMarkdownPage, replaceImageSources, unescapeHtml, type PageOptions } from './html';
+import { findImageSources, renderImagePage, renderMarkdownPage, unescapeHtml, type PageOptions } from './html';
+import { embedImages, IMAGE_BUDGET, readImage } from './images';
 import { defaultDownloadFolder, expandHome, launch, openSpec, removeStaleTempFiles, revealLabel, revealSpec, tildify, writeTempFile } from './local';
 import { listPrinters, printerLabel, sortPrinters, submitPrintJob } from './printers';
 import { renderAsync, shouldOfferSource } from './render';
@@ -19,8 +20,6 @@ import { expandTabs, normalizeNewlines, numberLines, selectedLines } from './tex
 
 const LAST_FOLDER_KEY = 'lastDownloadFolder';
 const LAST_PRINTER_KEY = 'lastPrinter';
-/** Bigger images are left out of printed Markdown. */
-const MAX_INLINE_IMAGE_BYTES = 20 * 1024 * 1024;
 /** Besides text, the file types CUPS can print on its own. */
 const CUPS_PRINTABLE = new Set(['.gif', '.jpeg', '.jpg', '.pdf', '.png', '.tif', '.tiff']);
 const DEFAULT_CUPS_OPTIONS = ['cpi=12', 'lpi=7'];
@@ -209,7 +208,10 @@ export class Courier implements vscode.Disposable {
 				}
 				this.log.warn(`Printing ${name} as source because it is too large to render.`);
 			} else {
-				const body = await this.renderMarkdown(text, document.uri, settings);
+				const body = await this.renderMarkdown(text, document.uri, settings, open);
+				if (body === null) {
+					return undefined;
+				}
 				if (body !== undefined) {
 					return renderMarkdownPage({ ...page, bodyHtml: body });
 				}
@@ -224,8 +226,11 @@ export class Courier implements vscode.Disposable {
 
 	private async imagePage(source: Source, name: string, settings: PrintSettings): Promise<string> {
 		const mime = imageMimeType(name) ?? 'application/octet-stream';
-		const bytes = await vscode.workspace.fs.readFile(source.uri);
-		return renderImagePage({ ...this.pageOptions(source, name, settings), src: dataUri(mime, bytes), alt: name });
+		const src = await readImage(vscode.workspace.fs, source.uri, mime);
+		if (!src) {
+			throw new UserError('This image exceeds the 20 MiB print limit. Use "Courier: Open in Local App" to print it instead.');
+		}
+		return renderImagePage({ ...this.pageOptions(source, name, settings), src, alt: name });
 	}
 
 	private pageOptions(source: Source, name: string, settings: PrintSettings): PageOptions {
@@ -240,8 +245,8 @@ export class Courier implements vscode.Disposable {
 		};
 	}
 
-	/** Renders Markdown with VS Code's own renderer, embedding local images. Undefined if rendering is unavailable. */
-	private async renderMarkdown(text: string, documentUri: vscode.Uri, settings: PrintSettings): Promise<string | undefined> {
+	/** Undefined if the renderer is unavailable; null if the user cancels. */
+	private async renderMarkdown(text: string, documentUri: vscode.Uri, settings: PrintSettings, open: boolean): Promise<string | undefined | null> {
 		let html: unknown;
 		try {
 			html = await vscode.commands.executeCommand('markdown.api.render', text);
@@ -255,6 +260,8 @@ export class Courier implements vscode.Disposable {
 		const body = settings.syntaxHighlighting && html.includes('<pre') ? await renderAsync({ kind: 'markdown', text: html }) : html;
 		// The page is opened from a temporary folder on this computer, where relative image paths lead nowhere.
 		const images = new Map<string, string>();
+		let remaining = IMAGE_BUDGET;
+		let omitted = false;
 		for (const source of findImageSources(body)) {
 			const uri = resolveImageUri(unescapeHtml(source), documentUri);
 			const mime = uri && imageMimeType(uri.path);
@@ -262,15 +269,26 @@ export class Courier implements vscode.Disposable {
 				continue;
 			}
 			try {
-				const bytes = await vscode.workspace.fs.readFile(uri);
-				if (bytes.byteLength <= MAX_INLINE_IMAGE_BYTES) {
-					images.set(source, dataUri(mime, bytes));
+				const data = await readImage(vscode.workspace.fs, uri, mime, remaining);
+				if (data) {
+					images.set(source, data);
+					remaining -= data.length;
+				} else {
+					omitted = true;
 				}
 			} catch (error) {
 				this.log.warn(`Could not include the image ${uri.toString(true)}: ${errorMessage(error)}`);
 			}
 		}
-		return replaceImageSources(body, images);
+		const result = embedImages(body, images);
+		if (omitted || result.omitted) {
+			const message = 'Some images exceed the print limits (20 MiB per image or 32 MiB of embedded images per page). Print without those images?';
+			this.log.warn(message);
+			if (open && await vscode.window.showWarningMessage(message, { modal: true }, 'Print Without Those Images') !== 'Print Without Those Images') {
+				return null;
+			}
+		}
+		return result.body;
 	}
 
 	private async openPrintPage(file: string, browser: string): Promise<void> {
@@ -436,10 +454,6 @@ function describeLocation(uri: vscode.Uri): string {
 		default:
 			return uri.toString(true);
 	}
-}
-
-function dataUri(mime: string, bytes: Uint8Array): string {
-	return `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
 }
 
 /** Resolves an image path in Markdown the way the Markdown preview does. Undefined for URLs (https:, data:...). */

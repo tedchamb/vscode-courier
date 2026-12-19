@@ -67,6 +67,7 @@ Want a keyboard shortcut? Bind any of `courier.print`, `courier.printSelection`,
 - **Send to Printer** prints text, plus PDFs and common images on macOS and Linux. On Windows it prints text only, in the printer's default font. Use **Print…** for everything else.
 - Markdown is rendered by VS Code's own renderer, with local images included and math drawn by the browser. Things the preview draws with scripts, such as diagrams from other extensions, print as text.
 - Courier offers to print the source for Markdown over 1 million characters, or from 64,000 characters when it contains code fence markers. To render a smaller section, select it and use **Print Selection…**.
+- **Print…** accepts images up to 20 MiB each. Markdown can include up to 32 MiB of encoded local images per document, counting repeated images. Courier asks before printing without images that exceed these limits. For a larger standalone image, use **Open in Local App** and print from there.
 - For notebooks and custom editors with unsaved changes, **Download** saves the last saved version (and says so).
 
 ## Installing
