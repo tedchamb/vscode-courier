@@ -2,7 +2,7 @@
   "name": "courier",
   "displayName": "Courier",
   "description": "Print and download the documents you have open in a Codespace or other remote window, using your own computer's printers and disk.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "tedchamb",
   "license": "MIT",
   "repository": {
