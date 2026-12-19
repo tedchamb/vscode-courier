@@ -43,7 +43,7 @@ Courier is a *UI extension* (`"extensionKind": ["ui"]`). When your window is con
 - **Print** writes a self-contained web page to a temporary folder and opens it in your browser, which brings up the print dialog. The page cannot reach the network (except for `https` images in Markdown, as in the Markdown preview), and the only script it runs is the one that opens the print dialog. In Chrome and Edge, every printed page gets the file name and page number in its footer.
 - **Send to Printer** uses CUPS (`lpstat` and `lp`) on macOS and Linux, and PowerShell (`Out-Printer`) on Windows.
 - **Open in Local App** only hands documents, images and media to local apps, never scripts, executables or installers, so a file from the remote cannot run code on your computer.
-- Print pages and copies for local apps are written to `vscode-courier` in your temporary folder and deleted after a day.
+- Print pages and copies for local apps are written to `vscode-courier` in your temporary folder. When Courier starts and hourly while it runs, it removes jobs older than a day.
 
 ## Settings
 

@@ -18,36 +18,57 @@ export async function writeTempFile(name: string, data: Uint8Array | string, roo
 	await fs.mkdir(root, { recursive: true });
 	const folder = await fs.mkdtemp(path.join(root, 'job-'));
 	const file = path.join(folder, name);
-	await fs.writeFile(file, data);
+	try {
+		await fs.writeFile(file, data);
+	} catch (error) {
+		try {
+			await fs.rm(folder, { recursive: true, force: true });
+		} catch (cleanupError) {
+			throw new AggregateError([error, cleanupError], `Could not write or clean up ${file}: ${error}`);
+		}
+		throw error;
+	}
 	return file;
 }
 
 /** Deletes temporary files older than a day. Returns how many jobs were removed. */
-export async function removeStaleTempFiles(root = TEMP_ROOT, now = Date.now()): Promise<number> {
-	let entries: string[];
+export async function removeStaleTempFiles(root = TEMP_ROOT, now = Date.now(), warn: (message: string) => void = console.warn): Promise<number> {
+	let entries;
 	try {
-		entries = await fs.readdir(root);
-	} catch {
-		return 0;
+		if (!(await fs.lstat(root)).isDirectory()) {
+			throw new Error(`Not a temporary directory: ${root}`);
+		}
+		entries = await fs.opendir(root);
+	} catch (error) {
+		if (isMissing(error)) {
+			return 0;
+		}
+		throw error;
 	}
 	let removed = 0;
-	await Promise.all(
-		entries
-			.filter(entry => entry.startsWith('job-'))
-			.map(async entry => {
-				const folder = path.join(root, entry);
-				try {
-					const { mtimeMs } = await fs.stat(folder);
-					if (now - mtimeMs > STALE_AFTER_MS) {
-						await fs.rm(folder, { recursive: true, force: true });
-						removed++;
-					}
-				} catch {
-					// Already gone.
-				}
-			}),
-	);
+	for await (const entry of entries) {
+		if (!entry.isDirectory() || !/^job-[a-zA-Z0-9]{6}$/.test(entry.name)) {
+			continue;
+		}
+		const folder = path.join(root, entry.name);
+		try {
+			const stat = await fs.lstat(folder);
+			if (stat.isDirectory() && now - stat.mtimeMs > STALE_AFTER_MS) {
+				await fs.rm(folder, { recursive: true, force: true });
+				removed++;
+			}
+		} catch (error) {
+			// Another window may have removed the same job.
+			if (!isMissing(error)) {
+				warn(`Could not remove temporary job ${folder}: ${error}`);
+			}
+		}
+	}
 	return removed;
+}
+
+function isMissing(error: unknown): boolean {
+	return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
 export function expandHome(folder: string, home = os.homedir()): string {
