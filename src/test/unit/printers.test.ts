@@ -43,6 +43,17 @@ describe('CUPS discovery', { skip: process.platform === 'win32' }, () => {
 		diagnostic = 'lpstat: Scheduler is not running.';
 		await assert.rejects(listPrinters(), /Scheduler is not running/);
 	});
+
+	it('reports the cause of failed discovery without including a partial queue listing', async t => {
+		t.mock.method(childProcess, 'execFile', (_command: string, _args: string[], _options: unknown, done: Complete) => {
+			done(new Error('stdout maxBuffer exceeded'), LPSTAT.repeat(100), '');
+		});
+		await assert.rejects(listPrinters(), (error: Error) => {
+			assert.match(error.message, /stdout maxBuffer exceeded/);
+			assert.doesNotMatch(error.message, /Office_Laser/);
+			return true;
+		});
+	});
 });
 
 describe('parseLpstatPrinters', () => {

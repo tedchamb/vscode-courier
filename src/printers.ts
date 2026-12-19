@@ -56,6 +56,11 @@ function failure(command: string, error: unknown): Error {
 				: `Could not find the \`${command}\` command. Courier prints through CUPS; install it, or use "Courier: Print…" instead.`,
 		);
 	}
+	if (command === 'lpstat') {
+		// stdout can contain a partial listing, not a diagnostic.
+		const detail = (runError.stderr?.trim() || runError.message).slice(0, 512);
+		return new UserError(`Could not list printers. Check the local printing service or use "Courier: Print…" instead. (${detail})`);
+	}
 	const detail = (runError.stderr || runError.stdout || runError.message || '').trim();
 	return new Error(`${command} failed: ${detail}`);
 }
