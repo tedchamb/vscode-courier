@@ -3,6 +3,16 @@ import { describe, it } from 'node:test';
 import { highlightCodeBlocks, highlightLanguage, highlightLines, splitHighlightedHtml } from '../../highlight';
 import { renderAsync, shouldOfferSource } from '../../render';
 
+it('does not load grammars for plain text or already highlighted Markdown', () => {
+	const modulePath = require.resolve('../../grammars');
+	highlightLines('hello', 'plaintext', 'script.ts');
+	highlightLines('code', undefined, 'script.ts');
+	highlightCodeBlocks('<pre><code class="language-js"><span>const</span></code></pre>');
+	assert.equal(require.cache[modulePath], undefined);
+	assert.match(highlightLines('const n = 1;', 'typescript')[0], /hljs-keyword/);
+	assert.ok(require.cache[modulePath]);
+});
+
 describe('Markdown rendering limits', () => {
 	it('offers source before VS Code can highlight large fenced documents', () => {
 		const code = 'const x = 1;\n'.repeat(70_000);

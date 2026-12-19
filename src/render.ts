@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { Worker } from 'worker_threads';
-import { highlightCodeBlocks, highlightLanguage, highlightLines, MAX_HIGHLIGHT_LENGTH } from './highlight';
+import { highlightCodeBlocks, highlightLines, MAX_HIGHLIGHT_LENGTH } from './highlight';
 import { renderCodePage, type CodePageOptions } from './html';
 import { expandTabs, normalizeNewlines } from './text';
 
@@ -17,8 +17,8 @@ export function render(job: RenderJob): string {
 	if (job.kind === 'markdown') {
 		return highlightCodeBlocks(job.text);
 	}
-	const language = job.languageId && highlightLanguage(job.languageId, job.page.title);
-	const lines = highlightLines(expandTabs(normalizeNewlines(job.text), job.tabSize), language);
+	const text = expandTabs(normalizeNewlines(job.text), job.tabSize);
+	const lines = highlightLines(text, job.languageId, job.page.title);
 	return renderCodePage({ ...job.page, lines });
 }
 
