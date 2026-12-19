@@ -5,8 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -14,10 +19,25 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
+      - name: Set the release version for this build
+        id: version
+        if: github.event_name == 'push' && github.repository == 'tedchamb/vscode-courier'
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          version=$(bash .github/release-version.sh "$BEFORE")
+          if [[ -n "$version" ]]; then
+            npm version "$version" --no-git-tag-version --ignore-scripts --allow-same-version
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
       - run: npm ci
       - run: npm run test:unit
       - name: Integration tests (Linux needs a virtual display)
@@ -34,3 +54,37 @@ jobs:
         with:
           name: courier-vsix
           path: '*.vsix'
+          if-no-files-found: error
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.outputs.version != ''
+    runs-on: ubuntu-latest
+    concurrency: courier-release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      # Never run npm or check out project code with the publishing token.
+      - name: Publish the tested VSIX
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.test.outputs.version }}
+        shell: bash
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$VERSION"
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          if [[ $(printf '%s\n' "$latest" "$tag" | sort -V | tail -1) == "$latest" ]]; then
+            echo "Already published $latest; skipping $tag."
+            exit 0
+          fi
+          gh run download "$GITHUB_RUN_ID" --name courier-vsix
+          asset="courier-$VERSION.vsix"
+          unzip -p "$asset" extension/package.json |
+            jq -e --arg v "$VERSION" '.name == "courier" and .publisher == "tedchamb" and .version == $v'
+          cp "$asset" courier.vsix
+          gh release create "$tag" "$asset" courier.vsix \
+            --target "$GITHUB_SHA" --title "Courier $VERSION" --generate-notes \
+            --notes 'Download courier.vsix and install it locally with: code --install-extension courier.vsix'

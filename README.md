@@ -95,6 +95,12 @@ npm run test:integration   # downloads VS Code and runs the commands in it
 
 Press `F5` in VS Code to launch an Extension Development Host with the extension loaded.
 
+### Releases
+
+After CI passes on Linux, macOS and Windows, a push to `main` that changes the extension, its build inputs or its dependencies (including the lockfile) publishes a [GitHub Release](https://github.com/tedchamb/vscode-courier/releases). Documentation, screenshots, tests and repository tooling alone do not trigger a release. Pull requests build and test without publishing.
+
+CI assigns the next patch version in the build checkout, not by pushing another commit to `main`. It counts release-affecting first-parent commits since the previous stable tag, so failed or superseded builds can leave gaps. The release tag and VSIX carry the published version; the checked-in manifest is the development baseline. Both `courier-<version>.vsix` and `courier.vsix` are the same tested artifact.
+
 ## License
 
 MIT
