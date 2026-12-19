@@ -190,7 +190,7 @@ export class Courier implements vscode.Disposable {
 
 	private async textPage(source: TextSource, name: string, settings: PrintSettings, selectionOnly: boolean, open: boolean): Promise<string | undefined> {
 		const { document } = source;
-		let text = document.getText();
+		let text: string;
 		let firstLine = 1;
 		if (selectionOnly) {
 			if (!source.selection || source.selection.isEmpty) {
@@ -199,6 +199,8 @@ export class Courier implements vscode.Disposable {
 			const { first, last } = selectedLines(source.selection.start, source.selection.end);
 			text = document.getText(new vscode.Range(first, 0, last, document.lineAt(last).text.length));
 			firstLine = first + 1;
+		} else {
+			text = document.getText();
 		}
 		const page = this.pageOptions(source, name, settings);
 		if (document.languageId === 'markdown' && settings.markdown === 'rendered') {

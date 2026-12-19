@@ -21,6 +21,9 @@ export function normalizeNewlines(text: string): string {
 
 /** Replaces tabs with spaces up to the next tab stop, the way an editor shows them. */
 export function expandTabs(text: string, tabSize: number): string {
+	if (!text.includes('\t')) {
+		return text;
+	}
 	const size = Math.max(1, Math.floor(tabSize) || 1);
 	return text
 		.split('\n')
