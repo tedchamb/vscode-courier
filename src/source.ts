@@ -3,6 +3,7 @@
  * are read through VS Code, so this works the same for files on the remote
  * machine, untitled editors and virtual documents.
  */
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { UserError } from './errors';
 import { imageMimeType, isKnownBinary, suggestFileName } from './files';
@@ -121,7 +122,8 @@ export async function readSource(source: SourceRef): Promise<SourceContent> {
 		// Only VS Code knows whether a provider treats differently cased paths as
 		// the same document. Never substitute a different file on case-sensitive disks.
 		const key = source.uri.toString(true).toLowerCase();
-		const possibleAlias = vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.toString(true).toLowerCase() === key);
+		const possibleAlias = path.posix.normalize(source.uri.path) !== source.uri.path
+			|| vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.toString(true).toLowerCase() === key);
 		if (possibleAlias || vscode.workspace.fs.isWritableFileSystem(source.uri.scheme) === undefined) {
 			const opened = await openSource(source);
 			if (opened.kind === 'text') {
