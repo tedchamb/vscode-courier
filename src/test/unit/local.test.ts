@@ -80,6 +80,16 @@ describe('temporary files', () => {
 		assert.deepEqual(fs.readdirSync(root), before);
 	});
 
+	it('neither writes nor sweeps through a linked temporary root', async () => {
+		const target = path.join(root, 'other');
+		const link = path.join(root, 'link');
+		fs.mkdirSync(target);
+		fs.symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+		await assert.rejects(writeTempFile('copy.txt', 'text', link), /symbolic link/);
+		await assert.rejects(removeStaleTempFiles(link), /symbolic link/);
+		assert.deepEqual(fs.readdirSync(target), []);
+	});
+
 	it('keeps unrelated job-prefixed directories and files', async () => {
 		const other = path.join(root, 'job-unrelated');
 		const file = path.join(root, 'job-123456');

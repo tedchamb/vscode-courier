@@ -13,9 +13,16 @@ export const TEMP_ROOT = path.join(os.tmpdir(), 'vscode-courier');
 /** Browsers and viewers keep reading a file for a while after it is opened, so temporary files live for a day. */
 const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
+async function checkTempRoot(root: string): Promise<void> {
+	if (!(await fs.lstat(root)).isDirectory()) {
+		throw new Error(`Courier needs a temporary directory, not a file or symbolic link: ${root}`);
+	}
+}
+
 /** Writes a file into its own new folder (so names never clash) and returns its path. */
 export async function writeTempFile(name: string, data: Uint8Array | string, root = TEMP_ROOT): Promise<string> {
 	await fs.mkdir(root, { recursive: true });
+	await checkTempRoot(root);
 	const folder = await fs.mkdtemp(path.join(root, 'job-'));
 	const file = path.join(folder, name);
 	try {
@@ -35,9 +42,7 @@ export async function writeTempFile(name: string, data: Uint8Array | string, roo
 export async function removeStaleTempFiles(root = TEMP_ROOT, now = Date.now(), warn: (message: string) => void = console.warn): Promise<number> {
 	let entries;
 	try {
-		if (!(await fs.lstat(root)).isDirectory()) {
-			throw new Error(`Not a temporary directory: ${root}`);
-		}
+		await checkTempRoot(root);
 		entries = await fs.opendir(root);
 	} catch (error) {
 		if (isMissing(error)) {

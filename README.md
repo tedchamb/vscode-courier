@@ -16,7 +16,7 @@ Run the commands from the Command Palette under the **Courier:** prefix, or righ
 | **Print…** | Opens a print-ready page of the document in your browser, with its print dialog up, so you can pick any printer on this computer (or *Save as PDF*). Code gets syntax highlighting and line numbers, Markdown is printed rendered, images as images. PDFs and office documents open in their app on this computer, to print from there. |
 | **Print Selection…** | The same, for the selected lines only. They keep their line numbers. |
 | **Send to Printer…** | Pick a printer from a list and print right away, no dialog. Your last printer is at the top. |
-| **Open in Local App** | Opens a copy of a PDF, image, office document or media file in its default app on this computer. |
+| **Open in Local App** | Opens a temporary copy of a PDF, image, office document or media file in its default app on this computer. Use **Save As** to keep edits, or **Download to This Computer…** for a permanent copy. |
 
 ### What it looks like
 
