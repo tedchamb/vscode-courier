@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { afterPicker, readSource } from '../../source';
 
 const EXTENSION_ID = 'tedchamb.courier';
 // A 1×1 transparent PNG.
@@ -74,6 +75,13 @@ describe('Courier', function () {
 	});
 
 	describe('Download to This Computer', () => {
+		it('reports excluded changes for a dirty custom editor after the picker', async () => {
+			const uri = file('custom.dat', 'saved');
+			const content = await readSource(afterPicker({ kind: 'unopened', uri, dirty: true }));
+			assert.strictEqual(content.unsavedChanges, 'excluded');
+			assert.strictEqual(Buffer.from(content.bytes).toString(), 'saved');
+		});
+
 		it('saves an untitled document', async () => {
 			const document = await vscode.workspace.openTextDocument({ language: 'python', content: 'print("héllo wörld")\n' });
 			await vscode.window.showTextDocument(document);

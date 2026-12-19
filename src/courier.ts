@@ -15,7 +15,7 @@ import { embedImages, readImage } from './images';
 import { defaultDownloadFolder, expandHome, launch, openSpec, removeStaleTempFiles, revealLabel, revealSpec, tildify, writeTempFile } from './local';
 import { listPrinters, printerLabel, sortPrinters, submitPrintJob } from './printers';
 import { renderAsync, shouldOfferSource } from './render';
-import { openSource, readSource, resolveSource, sourceName, type Source, type SourceContent, type SourceRef, type TextSource } from './source';
+import { afterPicker, openSource, readSource, resolveSource, sourceName, type Source, type SourceContent, type SourceRef, type TextSource } from './source';
 import { expandTabs, normalizeNewlines, numberLines, selectedLines } from './text';
 
 const LAST_FOLDER_KEY = 'lastDownloadFolder';
@@ -96,18 +96,10 @@ export class Courier implements vscode.Disposable {
 		return source;
 	}
 
-	private afterPicker(source: SourceRef): SourceRef {
-		if (source.kind === 'text' && source.document.isClosed) {
-			throw new UserError('The document was closed. Reopen it and try again.');
-		}
-		// Keep the original URI even if focus moved, but pick up newly opened editors.
-		return source.kind === 'unopened' ? this.requireSource(source.uri) : source;
-	}
-
 	// ---- Download ---------------------------------------------------------
 
 	private async download(arg: unknown, options: CommandOptions): Promise<vscode.Uri | undefined> {
-		const source = this.requireSource(arg);
+		let source = this.requireSource(arg);
 		const name = sourceName(source);
 		let target = targetUri(options.target);
 		if (!target) {
@@ -120,8 +112,9 @@ export class Courier implements vscode.Disposable {
 			if (!target) {
 				return undefined;
 			}
+			source = afterPicker(source);
 		}
-		const content = await readSource(this.afterPicker(source));
+		const content = await readSource(source);
 		await vscode.workspace.fs.writeFile(target, content.bytes);
 		this.log.info(`Downloaded ${source.uri.toString(true)} to ${target.toString(true)} (${content.bytes.byteLength} bytes, unsaved changes: ${content.unsavedChanges}).`);
 		if (target.scheme === 'file') {
@@ -343,7 +336,7 @@ export class Courier implements vscode.Disposable {
 		if (!picked) {
 			return;
 		}
-		const job = await this.printerJob(await openSource(this.afterPicker(source)), name);
+		const job = await this.printerJob(await openSource(afterPicker(source)), name);
 		const file = await writeTempFile(job.fileName, job.data);
 		try {
 			const jobId = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Sending ${name} to ${picked.label}…` }, () =>

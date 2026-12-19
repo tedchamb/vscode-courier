@@ -4,6 +4,7 @@
  * machine, untitled editors and virtual documents.
  */
 import * as vscode from 'vscode';
+import { UserError } from './errors';
 import { imageMimeType, isKnownBinary, suggestFileName } from './files';
 
 export interface TextSource {
@@ -77,6 +78,14 @@ function sourceForUri(uri: vscode.Uri, dirty = false): SourceRef {
 	return { kind: 'unopened', uri, dirty };
 }
 
+/** Keep the original tab's URI and dirty state, even if focus moved during the picker. */
+export function afterPicker(source: SourceRef): SourceRef {
+	if (source.kind === 'text' && source.document.isClosed) {
+		throw new UserError('The document was closed. Reopen it and try again.');
+	}
+	return source.kind === 'unopened' ? sourceForUri(source.uri, source.dirty) : source;
+}
+
 /** Only printing needs to distinguish text from unknown binary formats. */
 export async function openSource(source: SourceRef): Promise<Source> {
 	if (source.kind !== 'unopened') {
@@ -108,11 +117,12 @@ export function sourceName(source: SourceRef): string {
  * text using the document's encoding.
  */
 export async function readSource(source: SourceRef): Promise<SourceContent> {
-	if (source.kind === 'unopened' && vscode.workspace.fs.isWritableFileSystem(source.uri.scheme) === undefined) {
+	if (source.kind === 'unopened' && !source.dirty && vscode.workspace.fs.isWritableFileSystem(source.uri.scheme) === undefined) {
 		// A text content provider may have no backing file system.
 		const opened = await openSource(source);
 		if (opened.kind === 'text') {
-			return encodeDocument(opened.document);
+			// Opening the document may also have activated its file system provider.
+			return readSource(opened);
 		}
 	}
 	if (source.kind !== 'text') {
@@ -126,10 +136,6 @@ export async function readSource(source: SourceRef): Promise<SourceContent> {
 			// No file system behind this document (output channels, some virtual documents): use the editor text.
 		}
 	}
-	return encodeDocument(document);
-}
-
-async function encodeDocument(document: vscode.TextDocument): Promise<SourceContent> {
 	return {
 		bytes: await vscode.workspace.encode(document.getText(), { encoding: document.encoding }),
 		unsavedChanges: document.isDirty && !document.isUntitled ? 'included' : 'none',
