@@ -36,6 +36,13 @@ export interface ImageSource {
 	read(): Promise<Uint8Array | undefined>;
 }
 
+// Keep raw bytes out of the async frame that waits for subsequent batches.
+async function consume(image: ImageSource, loaded: Map<string, Uint8Array>, remaining: number): Promise<string | null | undefined> {
+	const bytes = loaded.get(image.key) ?? await image.read();
+	loaded.delete(image.key);
+	return bytes ? encode(image.mime, bytes, remaining) ?? null : undefined;
+}
+
 export async function embedImages(html: string, resolve: (source: string) => ImageSource | undefined, remaining = IMAGE_BUDGET): Promise<{ body: string; omitted: boolean }> {
 	const sources = findImageSources(html);
 	const images = new Map<string, string | null | undefined>();
@@ -88,10 +95,12 @@ export async function embedImages(html: string, resolve: (source: string) => Ima
 		const loaded = new Map<string, Uint8Array>();
 		await Promise.all([...reads].map(async key => {
 			const bytes = await pending.get(key)!.read();
-			if (bytes) {
-				loaded.set(key, bytes);
-			} else {
+			if (!bytes) {
 				images.set(key, undefined);
+			} else if (bytes.byteLength > MAX_IMAGE_BYTES) {
+				images.set(key, null);
+			} else {
+				loaded.set(key, bytes);
 			}
 		}));
 		for (const image of batch) {
@@ -99,11 +108,10 @@ export async function embedImages(html: string, resolve: (source: string) => Ima
 				const size = sizes.get(image.key) ?? 0;
 				if (encodedSize(image.mime, Math.max(0, size)) > remaining) {
 					images.set(image.key, null);
+					loaded.delete(image.key);
 				} else {
-					const bytes = loaded.get(image.key) ?? await image.read();
-					images.set(image.key, bytes ? encode(image.mime, bytes, remaining) ?? null : undefined);
+					images.set(image.key, await consume(image, loaded, remaining));
 				}
-				loaded.delete(image.key);
 			}
 			const data = image && images.get(image.key);
 			if (image && (data === null || (data && data.length > remaining))) {
