@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { highlightCodeBlocks, highlightLanguage, highlightLines, splitHighlightedHtml } from '../../highlight';
-import { renderAsync } from '../../render';
+import { renderAsync, shouldOfferSource } from '../../render';
+
+describe('Markdown rendering limits', () => {
+	it('offers source before VS Code can highlight large fenced documents', () => {
+		const code = 'const x = 1;\n'.repeat(70_000);
+		assert.equal(shouldOfferSource('```ts\n' + code + '```'), true);
+		assert.equal(shouldOfferSource('~~~ts\n' + code + '~~~'), true);
+		assert.equal(shouldOfferSource('```ts\nconst x = 1;\n```'), false);
+		assert.equal(shouldOfferSource('prose '.repeat(20_000)), false);
+		assert.equal(shouldOfferSource('prose '.repeat(170_000)), true);
+	});
+});
 
 describe('splitHighlightedHtml', () => {
 	it('closes and reopens spans that cross line breaks', () => {

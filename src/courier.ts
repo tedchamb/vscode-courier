@@ -10,11 +10,10 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { errorMessage, UserError } from './errors';
 import { imageMimeType, isOpenableLocally, remoteLabel } from './files';
-import { MAX_HIGHLIGHT_LENGTH } from './highlight';
 import { findImageSources, renderImagePage, renderMarkdownPage, replaceImageSources, unescapeHtml, type PageOptions } from './html';
 import { defaultDownloadFolder, expandHome, launch, openSpec, removeStaleTempFiles, revealLabel, revealSpec, tildify, writeTempFile } from './local';
 import { listPrinters, printerLabel, sortPrinters, submitPrintJob } from './printers';
-import { renderAsync } from './render';
+import { renderAsync, shouldOfferSource } from './render';
 import { readSource, resolveSource, sourceName, type Source, type SourceContent, type TextSource } from './source';
 import { expandTabs, normalizeNewlines, numberLines, selectedLines } from './text';
 
@@ -203,8 +202,7 @@ export class Courier implements vscode.Disposable {
 		}
 		const page = this.pageOptions(source, name, settings);
 		if (document.languageId === 'markdown' && settings.markdown === 'rendered') {
-			// VS Code can highlight fenced code before returning the rendered Markdown.
-			if (text.length > MAX_HIGHLIGHT_LENGTH) {
+			if (shouldOfferSource(text)) {
 				const message = 'This Markdown is too large to render. Print the source instead, or select fewer lines and use Print Selection.';
 				if (open && await vscode.window.showWarningMessage(message, { modal: true }, 'Print Source') !== 'Print Source') {
 					return undefined;

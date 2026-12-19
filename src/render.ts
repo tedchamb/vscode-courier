@@ -1,12 +1,17 @@
 import * as path from 'path';
 import { Worker } from 'worker_threads';
-import { highlightCodeBlocks, highlightLanguage, highlightLines } from './highlight';
+import { highlightCodeBlocks, highlightLanguage, highlightLines, MAX_HIGHLIGHT_LENGTH } from './highlight';
 import { renderCodePage, type CodePageOptions } from './html';
 import { expandTabs, normalizeNewlines } from './text';
 
 export type RenderJob =
 	| { kind: 'code'; text: string; languageId?: string; tabSize: number; page: Omit<CodePageOptions, 'lines'> }
 	| { kind: 'markdown'; text: string };
+
+/** VS Code highlights fences synchronously, before Courier gets the rendered HTML. */
+export function shouldOfferSource(text: string): boolean {
+	return text.length > MAX_HIGHLIGHT_LENGTH || (text.length >= 64_000 && (text.includes('```') || text.includes('~~~')));
+}
 
 export function render(job: RenderJob): string {
 	if (job.kind === 'markdown') {

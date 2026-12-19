@@ -141,10 +141,19 @@ describe('Courier', function () {
 	});
 
 	describe('Print', () => {
-		it('prints large files through the packaged renderer', async () => {
+		it('prints large files through the bundled renderer', async () => {
 			const uri = file('large.ts', 'const greeting = "hello";\n'.repeat(2000));
 			const page = fs.readFileSync(await run<string>('courier.print', uri, { open: false }), 'utf8');
 			assert.match(page, /data-n="2000"><span class="src"><span class="hljs-keyword">const<\/span>/);
+		});
+
+		it('offers a rendered selection even when the full Markdown prints as source', async () => {
+			const editor = await vscode.window.showTextDocument(file('large.md', '# Title\n\n```ts\n' + 'const x = 1;\n'.repeat(5000) + '```'));
+			const full = fs.readFileSync(await run<string>('courier.print', undefined, { open: false }), 'utf8');
+			assert.doesNotMatch(full, /<article class="markdown">/);
+			editor.selection = new vscode.Selection(0, 0, 1, 0);
+			const part = fs.readFileSync(await run<string>('courier.printSelection', undefined, { open: false }), 'utf8');
+			assert.match(part, /<h1[^>]*>Title<\/h1>/);
 		});
 
 		it('turns code into a highlighted page with line numbers', async () => {
