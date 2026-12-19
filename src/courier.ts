@@ -45,6 +45,8 @@ interface CommandOptions {
 export class Courier implements vscode.Disposable {
 	private readonly log = vscode.window.createOutputChannel('Courier', { log: true });
 	private readonly disposables: vscode.Disposable[] = [this.log];
+	private cleanupTimer?: NodeJS.Timeout;
+	private disposed = false;
 
 	constructor(private readonly context: vscode.ExtensionContext) {
 		this.disposables.push(
@@ -54,14 +56,33 @@ export class Courier implements vscode.Disposable {
 			this.command('courier.sendToPrinter', arg => this.sendToPrinter(arg)),
 			this.command('courier.openLocally', (arg, options) => this.openLocally(arg, options)),
 		);
-		void removeStaleTempFiles().then(removed => {
-			if (removed > 0) {
+		void this.cleanTempFiles();
+	}
+
+	private async cleanTempFiles(): Promise<void> {
+		try {
+			const removed = await removeStaleTempFiles(undefined, Date.now(), message => {
+				if (!this.disposed) {
+					this.log.warn(message);
+				}
+			});
+			if (!this.disposed && removed > 0) {
 				this.log.info(`Removed ${removed} old temporary file(s).`);
 			}
-		});
+		} catch (error) {
+			if (!this.disposed) {
+				this.log.warn(`Could not clean up temporary files: ${errorMessage(error)}`);
+			}
+		}
+		if (!this.disposed) {
+			this.cleanupTimer = setTimeout(() => void this.cleanTempFiles(), 60 * 60 * 1000);
+			this.cleanupTimer.unref();
+		}
 	}
 
 	dispose(): void {
+		this.disposed = true;
+		clearTimeout(this.cleanupTimer);
 		for (const disposable of this.disposables) {
 			disposable.dispose();
 		}

@@ -16,7 +16,7 @@ Run the commands from the Command Palette under the **Courier:** prefix, or righ
 | **Print…** | Opens a print-ready page of the document in your browser, with its print dialog up, so you can pick any printer on this computer (or *Save as PDF*). Code gets syntax highlighting and line numbers, Markdown is printed rendered, images as images. PDFs and office documents open in their app on this computer, to print from there. |
 | **Print Selection…** | The same, for the selected lines only. They keep their line numbers. |
 | **Send to Printer…** | Pick a printer from a list and print right away, no dialog. Your last printer is at the top. |
-| **Open in Local App** | Opens a copy of a PDF, image, office document or media file in its default app on this computer. |
+| **Open in Local App** | Opens a temporary copy of a PDF, image, office document or media file in its default app on this computer. Use **Save As** to keep edits, or **Download to This Computer…** for a permanent copy. |
 
 ### What it looks like
 
@@ -43,7 +43,7 @@ Courier is a *UI extension* (`"extensionKind": ["ui"]`). When your window is con
 - **Print** writes a self-contained web page to a temporary folder and opens it in your browser, which brings up the print dialog. The page cannot reach the network (except for `https` images in Markdown, as in the Markdown preview), and the only script it runs is the one that opens the print dialog. In Chrome and Edge, every printed page gets the file name and page number in its footer.
 - **Send to Printer** uses CUPS (`lpstat` and `lp`) on macOS and Linux, and PowerShell (`Out-Printer`) on Windows.
 - **Open in Local App** only hands documents, images and media to local apps, never scripts, executables or installers, so a file from the remote cannot run code on your computer.
-- Print pages and copies for local apps are written to `vscode-courier` in your temporary folder and deleted after a day.
+- Print pages and copies for local apps are written to `vscode-courier` in your temporary folder. When Courier starts and hourly while it runs, it removes jobs older than a day.
 
 ## Settings
 
