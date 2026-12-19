@@ -66,6 +66,7 @@ Want a keyboard shortcut? Bind any of `courier.print`, `courier.printSelection`,
 - Courier needs VS Code desktop 1.100 or later. It has to run on your computer, so it is not available in VS Code for the Web (including Codespaces opened in the browser).
 - **Send to Printer** prints text, plus PDFs and common images on macOS and Linux. On Windows it prints text only, in the printer's default font. Use **Print…** for everything else.
 - Markdown is rendered by VS Code's own renderer, with local images included and math drawn by the browser. Things the preview draws with scripts, such as diagrams from other extensions, print as text.
+- Courier offers to print the source for Markdown over 1 million characters, or from 64,000 characters when it contains code fence markers. To render a smaller section, select it and use **Print Selection…**.
 - For notebooks and custom editors with unsaved changes, **Download** saves the last saved version (and says so).
 
 ## Installing

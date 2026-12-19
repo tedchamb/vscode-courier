@@ -10,10 +10,10 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { errorMessage, UserError } from './errors';
 import { imageMimeType, isOpenableLocally, remoteLabel } from './files';
-import { highlightCodeBlocks, highlightLanguage, highlightLines } from './highlight';
-import { findImageSources, renderCodePage, renderImagePage, renderMarkdownPage, replaceImageSources, unescapeHtml, type PageOptions } from './html';
+import { findImageSources, renderImagePage, renderMarkdownPage, replaceImageSources, unescapeHtml, type PageOptions } from './html';
 import { defaultDownloadFolder, expandHome, launch, openSpec, removeStaleTempFiles, revealLabel, revealSpec, tildify, writeTempFile } from './local';
 import { listPrinters, printerLabel, sortPrinters, submitPrintJob } from './printers';
+import { renderAsync, shouldOfferSource } from './render';
 import { readSource, resolveSource, sourceName, type Source, type SourceContent, type TextSource } from './source';
 import { expandTabs, normalizeNewlines, numberLines, selectedLines } from './text';
 
@@ -175,7 +175,10 @@ export class Courier implements vscode.Disposable {
 			}
 		}
 		const settings = this.printSettings(source.uri);
-		const html = source.kind === 'text' ? await this.textPage(source, name, settings, selectionOnly) : await this.imagePage(source, name, settings);
+		const html = source.kind === 'text' ? await this.textPage(source, name, settings, selectionOnly, open) : await this.imagePage(source, name, settings);
+		if (html === undefined) {
+			return undefined;
+		}
 		const file = await writeTempFile(`${name}.print.html`, html);
 		this.log.info(`Wrote the print page for ${source.uri.toString(true)} to ${file}.`);
 		if (open) {
@@ -185,7 +188,7 @@ export class Courier implements vscode.Disposable {
 		return file;
 	}
 
-	private async textPage(source: TextSource, name: string, settings: PrintSettings, selectionOnly: boolean): Promise<string> {
+	private async textPage(source: TextSource, name: string, settings: PrintSettings, selectionOnly: boolean, open: boolean): Promise<string | undefined> {
 		const { document } = source;
 		let text = document.getText();
 		let firstLine = 1;
@@ -199,18 +202,23 @@ export class Courier implements vscode.Disposable {
 		}
 		const page = this.pageOptions(source, name, settings);
 		if (document.languageId === 'markdown' && settings.markdown === 'rendered') {
-			const body = await this.renderMarkdown(text, document.uri, settings);
-			if (body !== undefined) {
-				return renderMarkdownPage({ ...page, bodyHtml: body });
+			if (shouldOfferSource(text)) {
+				const message = 'This Markdown is too large to render. Print the source instead, or select fewer lines and use Print Selection.';
+				if (open && await vscode.window.showWarningMessage(message, { modal: true }, 'Print Source') !== 'Print Source') {
+					return undefined;
+				}
+				this.log.warn(`Printing ${name} as source because it is too large to render.`);
+			} else {
+				const body = await this.renderMarkdown(text, document.uri, settings);
+				if (body !== undefined) {
+					return renderMarkdownPage({ ...page, bodyHtml: body });
+				}
 			}
 		}
-		const language = settings.syntaxHighlighting ? highlightLanguage(document.languageId, name) : undefined;
-		return renderCodePage({
-			...page,
-			lines: highlightLines(expandTabs(normalizeNewlines(text), tabSize(document)), language),
-			firstLine,
-			lineNumbers: settings.lineNumbers,
-			fontSize: settings.fontSize,
+		return renderAsync({
+			kind: 'code', text, tabSize: tabSize(document),
+			languageId: settings.syntaxHighlighting ? document.languageId : undefined,
+			page: { ...page, firstLine, lineNumbers: settings.lineNumbers, fontSize: settings.fontSize },
 		});
 	}
 
@@ -244,9 +252,10 @@ export class Courier implements vscode.Disposable {
 		if (typeof html !== 'string') {
 			return undefined;
 		}
+		const body = settings.syntaxHighlighting && html.includes('<pre') ? await renderAsync({ kind: 'markdown', text: html }) : html;
 		// The page is opened from a temporary folder on this computer, where relative image paths lead nowhere.
 		const images = new Map<string, string>();
-		for (const source of findImageSources(html)) {
+		for (const source of findImageSources(body)) {
 			const uri = resolveImageUri(unescapeHtml(source), documentUri);
 			const mime = uri && imageMimeType(uri.path);
 			if (!uri || !mime) {
@@ -261,8 +270,7 @@ export class Courier implements vscode.Disposable {
 				this.log.warn(`Could not include the image ${uri.toString(true)}: ${errorMessage(error)}`);
 			}
 		}
-		const withImages = replaceImageSources(html, images);
-		return settings.syntaxHighlighting ? highlightCodeBlocks(withImages) : withImages;
+		return replaceImageSources(body, images);
 	}
 
 	private async openPrintPage(file: string, browser: string): Promise<void> {

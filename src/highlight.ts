@@ -71,7 +71,7 @@ const LANGUAGE_ALIASES: Readonly<Record<string, string>> = {
 };
 
 /** Above this many characters highlighting gets slow, so the text is printed plain. */
-const MAX_HIGHLIGHT_LENGTH = 1_000_000;
+export const MAX_HIGHLIGHT_LENGTH = 1_000_000;
 
 function knownLanguage(name: string): string | undefined {
 	const candidate = Object.hasOwn(LANGUAGE_ALIASES, name) ? LANGUAGE_ALIASES[name] : name;
@@ -136,7 +136,7 @@ export function highlightCodeBlocks(html: string): string {
 	return html.replace(/<pre([^>]*)><code([^>]*)>([\s\S]*?)<\/code><\/pre>/g, (block, preAttributes: string, codeAttributes: string, code: string) => {
 		const fence = /\blanguage-([\w#+.-]+)/.exec(codeAttributes)?.[1]?.toLowerCase();
 		const language = fence ? knownLanguage(fence) : undefined;
-		if (!language || code.includes('<span')) {
+		if (!language || code.length > MAX_HIGHLIGHT_LENGTH || code.includes('<span')) {
 			return block;
 		}
 		try {

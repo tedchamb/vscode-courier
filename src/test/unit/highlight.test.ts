@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { highlightCodeBlocks, highlightLanguage, highlightLines, splitHighlightedHtml } from '../../highlight';
+import { renderAsync, shouldOfferSource } from '../../render';
+
+describe('Markdown rendering limits', () => {
+	it('offers source before VS Code can highlight large fenced documents', () => {
+		const code = 'const x = 1;\n'.repeat(70_000);
+		assert.equal(shouldOfferSource('```ts\n' + code + '```'), true);
+		assert.equal(shouldOfferSource('~~~ts\n' + code + '~~~'), true);
+		assert.equal(shouldOfferSource('```ts\nconst x = 1;\n```'), false);
+		assert.equal(shouldOfferSource('prose '.repeat(20_000)), false);
+		assert.equal(shouldOfferSource('prose '.repeat(170_000)), true);
+	});
+});
 
 describe('splitHighlightedHtml', () => {
 	it('closes and reopens spans that cross line breaks', () => {
@@ -71,6 +83,18 @@ describe('highlightLanguage', () => {
 });
 
 describe('highlightCodeBlocks', () => {
+	it('leaves oversized fences plain', () => {
+		const block = `<pre><code class="language-js">const x = 1;${' '.repeat(1_000_000)}</code></pre>`;
+		assert.equal(highlightCodeBlocks(block), block);
+	});
+
+	it('highlights large Markdown jobs without blocking the caller', async () => {
+		const text = `<pre><code class="language-js">const x = 1;</code></pre>${' '.repeat(40_000)}`;
+		const result = renderAsync({ kind: 'markdown', text });
+		assert.equal(await Promise.race([result, new Promise(resolve => setImmediate(resolve, 'yielded'))]), 'yielded');
+		assert.equal(await result, highlightCodeBlocks(text));
+	});
+
 	it('highlights fenced code that the Markdown renderer left plain, keeping it escaped', () => {
 		const html = highlightCodeBlocks('<pre><code class="hljs language-js">const x = &quot;&lt;&quot;;\n</code></pre>');
 		assert.match(html, /^<pre><code class="hljs language-js"><span class="hljs-keyword">const<\/span>/);
