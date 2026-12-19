@@ -42,6 +42,8 @@ describe('CUPS discovery', { skip: process.platform === 'win32' }, () => {
 		assert.deepEqual(await listPrinters(), []);
 		diagnostic = 'lpstat: Scheduler is not running.';
 		await assert.rejects(listPrinters(), /Scheduler is not running/);
+		diagnostic = 'lpstat: No destinations added.\nlpstat: Scheduler is not running.';
+		await assert.rejects(listPrinters(), /Scheduler is not running/);
 	});
 
 	it('reports the cause of failed discovery without including a partial queue listing', async t => {

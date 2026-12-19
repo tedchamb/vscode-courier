@@ -150,8 +150,12 @@ export async function listPrinters(): Promise<Printer[]> {
 	} catch (error) {
 		const { stdout = '', stderr = '', code } = error as RunError;
 		// CUPS can return nonzero for an empty list or an unset default.
-		const diagnostic = stderr.trim() || stdout.trim();
-		if (typeof code !== 'number' || !/^(?:lpstat:\s*)?no (?:destinations added|printers(?: added)?|system default destination)\.?$/im.test(diagnostic)) {
+		const empty = /^(?:lpstat:\s*)?no (?:destinations added|printers(?: added)?|system default destination)\.?$/i;
+		const diagnostic = stderr.trim();
+		const expected = diagnostic
+			? diagnostic.split(/\r?\n/).every(line => !line.trim() || empty.test(line.trim()))
+			: empty.test(stdout.trim()) || (/^printer /m.test(stdout) && /^no system default destination\.?$/im.test(stdout));
+		if (typeof code !== 'number' || !expected) {
 			throw failure('lpstat', error);
 		}
 		listing = stdout;
