@@ -1,9 +1,48 @@
 import assert from 'node:assert/strict';
+import { ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { expandHome, openSpec, removeStaleTempFiles, revealLabel, revealSpec, tildify, writeTempFile } from '../../local';
+import { UserError } from '../../errors';
+import { expandHome, launch, openSpec, removeStaleTempFiles, revealLabel, revealSpec, tildify, writeTempFile } from '../../local';
+
+describe('launch', () => {
+	it('drains large diagnostics while bounding the error message', async () => {
+		const args = ['-e', 'process.stderr.write("problem: " + "x".repeat(4 * 1024 * 1024)); process.exitCode = 1'];
+		await assert.rejects(launch({ command: process.execPath, args }), (error: Error) => {
+			assert.match(error.message, /^problem: .* \[output truncated\]$/);
+			assert.ok(error.message.length < 8300);
+			return true;
+		});
+	});
+
+	it('stops waiting on a stalled helper', async () => {
+		const args = ['-e', 'setTimeout(() => {}, 10000)'];
+		await assert.rejects(launch({ command: process.execPath, args }, 100), /did not respond in time/);
+	});
+
+	it('preserves the timeout warning if termination fails synchronously', async t => {
+		t.mock.method(ChildProcess.prototype, 'kill', function (this: ChildProcess) {
+			this.emit('error', new Error('denied'));
+			return false;
+		});
+
+		const args = ['-e', 'setTimeout(() => {}, 200)'];
+		await assert.rejects(launch({ command: process.execPath, args }, 20), UserError);
+	});
+
+	it('honors a successful exit when a descendant inherits stderr', async () => {
+		const script = `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], {
+			stdio: ['ignore', 'ignore', 'inherit']
+		}).unref()`;
+		await launch({ command: process.execPath, args: ['-e', script] }, 1000);
+	});
+
+	it('still resolves detached apps on spawn', async () => {
+		await launch({ command: process.execPath, args: ['-e', 'process.exitCode = 1'], detached: true }, 1);
+	});
+});
 
 describe('openSpec', () => {
 	it('uses open on macOS', () => {
