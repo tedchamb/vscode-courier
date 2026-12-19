@@ -28,14 +28,15 @@ describe('launch', () => {
 			return false;
 		});
 
-		it('honors a successful exit when a descendant inherits stderr', async () => {
-			const script = `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], {
-				stdio: ['ignore', 'ignore', 'inherit']
-			}).unref()`;
-			await launch({ command: process.execPath, args: ['-e', script] }, 1000);
-		});
 		const args = ['-e', 'setTimeout(() => {}, 200)'];
 		await assert.rejects(launch({ command: process.execPath, args }, 20), UserError);
+	});
+
+	it('honors a successful exit when a descendant inherits stderr', async () => {
+		const script = `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], {
+			stdio: ['ignore', 'ignore', 'inherit']
+		}).unref()`;
+		await launch({ command: process.execPath, args: ['-e', script] }, 1000);
 	});
 
 	it('still resolves detached apps on spawn', async () => {
