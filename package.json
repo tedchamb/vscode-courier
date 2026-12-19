@@ -213,7 +213,7 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "minimatch": "^11.0.8",
+    "minimatch": "^11.0.10",
     "glob": "^14.0.6"
   }
 }
