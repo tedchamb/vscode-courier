@@ -27,6 +27,13 @@ describe('launch', () => {
 			this.emit('error', new Error('denied'));
 			return false;
 		});
+
+		it('honors a successful exit when a descendant inherits stderr', async () => {
+			const script = `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], {
+				stdio: ['ignore', 'ignore', 'inherit']
+			}).unref()`;
+			await launch({ command: process.execPath, args: ['-e', script] }, 1000);
+		});
 		const args = ['-e', 'setTimeout(() => {}, 200)'];
 		await assert.rejects(launch({ command: process.execPath, args }, 20), UserError);
 	});

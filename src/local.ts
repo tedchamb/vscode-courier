@@ -186,11 +186,26 @@ export function launch(spec: LaunchSpec, timeoutMs = 30_000): Promise<void> {
 			stderr += chunk.slice(0, room);
 			truncated ||= chunk.length > room;
 		});
+		const finish = (code: number | null) => {
+			clearTimeout(timer);
+			if (code === 0 || spec.ignoreExitCode) {
+				resolve();
+			} else {
+				const detail = stderr.trim() || `${spec.command} exited with code ${code}`;
+				reject(new Error(truncated ? `${detail} [output truncated]` : detail));
+			}
+		};
 		const timer = setTimeout(() => {
+			// A descendant may have inherited stderr and delayed close after the helper exited.
+			if (child.exitCode !== null || child.signalCode !== null) {
+				finish(child.exitCode);
+				child.stderr?.destroy();
+				return;
+			}
 			// A failed kill can emit an error synchronously. Don't let that trigger a second launch.
 			reject(new UserError(`${spec.command} did not respond in time. Check whether the file was opened or revealed before trying again.`));
 			// Explorer can become the desktop shell. Stop waiting, but never terminate it.
-			if (!spec.ignoreExitCode && child.exitCode === null && child.signalCode === null) {
+			if (!spec.ignoreExitCode) {
 				child.kill();
 			}
 			child.stderr?.destroy();
@@ -200,14 +215,6 @@ export function launch(spec: LaunchSpec, timeoutMs = 30_000): Promise<void> {
 			clearTimeout(timer);
 			reject(error);
 		});
-		child.once('close', code => {
-			clearTimeout(timer);
-			if (code === 0 || spec.ignoreExitCode) {
-				resolve();
-			} else {
-				const detail = stderr.trim() || `${spec.command} exited with code ${code}`;
-				reject(new Error(truncated ? `${detail} [output truncated]` : detail));
-			}
-		});
+		child.once('close', finish);
 	});
 }
