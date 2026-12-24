@@ -110,6 +110,7 @@ describe('leadingSpaces', () => {
 		assert.equal(leadingSpaces('    return x;'), 4);
 		assert.equal(leadingSpaces('<span class="hljs-comment">   * more</span>'), 3);
 		assert.equal(leadingSpaces('<span class="hljs-keyword">let</span> x'), 0);
+		assert.equal(leadingSpaces('  <span class="hljs-meta"><span class="hljs-string">  </span></span> x  y'), 5);
 		assert.equal(leadingSpaces(''), 0);
 	});
 });
