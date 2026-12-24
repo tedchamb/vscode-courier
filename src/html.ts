@@ -158,7 +158,9 @@ const MAX_WRAP_INDENT = 24;
 
 /** The number of spaces a (highlighted) line starts with. */
 export function leadingSpaces(html: string): number {
-	return /^ */.exec(html.replace(/<[^>]*>/g, ''))?.[0].length ?? 0;
+	// Reads consecutive tags and runs of spaces from the start, and stops at anything else.
+	const tokens = html.match(/<[^>]*>| +/gy) ?? [];
+	return tokens.reduce((count, token) => (token.startsWith(' ') ? count + token.length : count), 0);
 }
 
 /** Prints the document's lines with optional line numbers. Long lines wrap rather than run off the page. */
